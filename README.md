@@ -168,6 +168,36 @@ python experiments/make_figures.py           # figures from the JSON results
 Each writes a JSON record to `results/`. Figures are regenerated from those
 records, so a figure can always be traced to the numbers behind it.
 
+## Checking the paper's claims
+
+The manuscript went through an adversarial review pass, recorded in
+[REVIEW_CHECKLIST.md](REVIEW_CHECKLIST.md). Six claims in the first version did
+not survive it and were corrected; the open items are listed there too.
+
+The four statistical checks behind those corrections are runnable:
+
+```bash
+python experiments/verify_review.py
+```
+
+It reads only the JSON records in `results/` and uses only the standard library
+— no PyTorch, no SpikeInterface, no network — so it runs anywhere the repository
+does, in about a second. It recomputes:
+
+| Check | What it answers |
+|---|---|
+| Exact binomial tests on coverage | Are the 90% and 95% deficits distinguishable from nominal at `n_test = 200`? (No.) |
+| Benjamini-Hochberg on the SBC p-values | Does any parameter's rank-uniformity rejection survive correction for one test per parameter? (No.) |
+| Per-unit sorting accuracy | Is any ground-truth unit undetected in every run, and what ceiling does that impose? (Unit 7; 0.917.) |
+| Shrinkage against the ablation's run-to-run scale | Which per-parameter movements are larger than noise? (Five of eight.) |
+
+A recording of that script running is at
+[`docs/media/review-verification.mp4`](docs/media/review-verification.mp4)
+(24 seconds). It was recorded on a two-core cloud container — the same class of
+machine the experiments were run on, and not the author's laptop — using
+`verify_review.py --delay 0.05` for pacing. The numbers on screen are the
+script's own output against the records in this repository.
+
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the development setup, what is in
