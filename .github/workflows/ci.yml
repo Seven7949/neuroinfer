@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12"]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+
+      - name: Install the package and its test extras
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev,sorting]"
+
+      - name: Lint
+        run: ruff check src/ tests/ experiments/ docs/
+
+      - name: Test
+        # The end-to-end sorting test runs a real sorter and is slow; it runs on
+        # one interpreter rather than the whole matrix.
+        run: pytest -q -m "not slow"
+
+  test-slow:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev,sorting]"
+      - name: Full test suite, including the end-to-end sorting run
+        run: pytest -q

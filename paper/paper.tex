@@ -1,0 +1,904 @@
+% neuroinfer: a software paper.
+% Compiles with the real IEEEtran class where it is installed (Overleaf, full
+% TeX Live) and with an IEEE-styled article fallback elsewhere.
+\IfFileExists{IEEEtran.cls}{%
+  \documentclass[conference,10pt]{IEEEtran}%
+  \newcommand{\ieeeclass}{1}%
+}{%
+  \documentclass[10pt,twocolumn,letterpaper]{article}%
+  \usepackage[letterpaper,margin=0.68in,columnsep=0.24in]{geometry}%
+  \usepackage{times}%
+  \usepackage{titlesec}%
+  \titleformat{\section}{\centering\normalsize\scshape}{\Roman{section}.}{0.6em}{}
+  \titleformat{\subsection}{\normalsize\itshape}{\Alph{subsection}.}{0.5em}{}
+  \renewcommand{\thesection}{\Roman{section}}
+  \renewcommand{\thesubsection}{\Alph{subsection}}
+  \setlength{\parindent}{1em}
+  \newcommand{\ieeeclass}{0}%
+}
+
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{cite}
+\usepackage{url}
+\usepackage{xspace}
+\usepackage{siunitx}
+\usepackage[hidelinks]{hyperref}
+
+\graphicspath{{figures/}{../results/figures/}}
+
+% Include a figure if it has been rendered, otherwise leave a visible marker so
+% the manuscript still builds while an experiment is still running.
+\newcommand{\resultfigure}[1]{%
+  \IfFileExists{../results/figures/#1}{\includegraphics[width=\columnwidth]{#1}}{%
+    \fbox{\parbox{0.92\columnwidth}{\centering\vspace{3em}%
+    \textbf{[pending: \texttt{\detokenize{#1}}]}\vspace{3em}}}}}
+
+% Multi-panel figures are drawn at full text width and span both columns, so a
+% panel label is printed at the size it was designed at rather than scaled down.
+\newcommand{\resultfigurewide}[1]{%
+  \IfFileExists{../results/figures/#1}{\includegraphics[width=\textwidth]{#1}}{%
+    \fbox{\parbox{0.96\textwidth}{\centering\vspace{3em}%
+    \textbf{[pending: \texttt{\detokenize{#1}}]}\vspace{3em}}}}}
+
+% Measured values, generated from the JSON records in results/ by
+% experiments/make_macros.py. No number in this paper is typed by hand.
+\input{results_macros}
+
+\newcommand{\pkg}{\textsc{neuroinfer}\xspace}
+
+\begin{document}
+
+\title{\pkg: Calibrated Simulation-Based Inference for Mechanistic Neuron
+Models and a Provenance-Tracked Spike-Sorting Pipeline}
+
+\author{\IfFileExists{IEEEtran.cls}{%
+  \IEEEauthorblockN{Kshitij Parte}%
+}{%
+  Kshitij Parte%
+}}
+
+\maketitle
+
+\begin{abstract}
+Two tasks recur across computational neurophysiology: fitting conductance-based
+models to recordings, and turning extracellular voltage into spike trains.
+Mature tools exist for each, yet the step that makes either trustworthy---asking
+whether the result survives a check that could have failed---is usually left to
+the user and usually skipped. We present \pkg, a documented Python library that
+couples neural posterior estimation for mechanistic neuron models with a
+reproducible spike-sorting pipeline, and that treats validation as part of the
+workflow rather than an optional extra. Posteriors ship with simulation-based
+calibration, empirical coverage, shrinkage and posterior-predictive checks;
+sortings ship with either a ground-truth comparison or an explicit statement
+that accuracy is not measurable on the data at hand. Across a simulation-budget
+sweep on an eight-parameter Hodgkin--Huxley model, the median normalised
+posterior-mean error falls from \hhErrOneK{} to \hhErrTwentyK{} (an
+uninformative posterior scores $0.25$) while empirical coverage of the 90\%
+credible interval stays at \hhCovNinetyTwentyK{} throughout: accuracy improves
+with simulation count and calibration does not follow it. Per-parameter
+shrinkage separates parameters the observation determines from two that no
+budget we tried recovers, and for one of those it led us to a hypothesis about
+our own summary statistics that a controlled ablation then refuted---a negative
+result we report rather than drop. On a
+half-centre central pattern generator, the posterior recovers the degeneracy the
+circuit is known to possess: only \cpgConstrainedCount{} of seven conductances
+are appreciably constrained by the rhythm, and the strongest compensatory pair
+carries a posterior correlation of \cpgTopCorr{}. For sorting, two
+SpikeInterface sorters are scored against synthetic ground truth across four
+noise levels. We also report a negative operational result: the DANDI Archive
+was unreachable from our execution environment, so the archive loader is
+implemented and unit-tested but not exercised against live data---a limitation
+we record as a dated artefact rather than omit.
+\end{abstract}
+
+\IfFileExists{IEEEtran.cls}{%
+\begin{IEEEkeywords}
+simulation-based inference, spike sorting, computational neuroscience,
+research software, posterior calibration, Hodgkin--Huxley, central pattern
+generator
+\end{IEEEkeywords}}{%
+\noindent\textbf{Keywords:} simulation-based inference, spike sorting,
+computational neuroscience, research software, posterior calibration,
+Hodgkin--Huxley, central pattern generator\vspace{1em}}
+
+\section{Introduction}
+
+A conductance-based neuron model has parameters that cannot be measured
+directly. A tetrode recording contains spikes whose originating neurons are
+unknown. Both problems are inverse problems, both are solved daily, and both
+have mature software: \texttt{sbi} \cite{tejerocantero2020,boelts2025} for the
+first, SpikeInterface \cite{buccino2020} for the second.
+
+What neither ecosystem makes unavoidable is the question that decides whether
+the output means anything. A neural posterior estimator will return a confident,
+narrow posterior whether or not it has learned the likelihood; Hermans et
+al.~\cite{hermans2022} showed that these posteriors are frequently overconfident,
+and that the failure is invisible without a calibration test. A spike sorter will
+return a tidy list of units whether or not those units correspond to neurons;
+SpikeForest \cite{magland2020} found accuracy varying widely across sorters and
+datasets, with no way to tell from the output alone. In both cases the software
+succeeds, and the scientific claim fails silently.
+
+\pkg{} is a response to that gap, built around one rule: \emph{nothing is
+reported without a check that could have failed}. The library covers both halves
+of the workflow described above, and in each half the validation machinery is a
+first-class part of the application programming interface (API) rather than an
+example in the documentation.
+
+This paper makes three contributions.
+
+\begin{enumerate}
+\item \textbf{A library} that packages batched mechanistic simulators
+  (Hodgkin--Huxley and a half-centre central pattern generator), summary
+  statistics, neural posterior estimation, posterior diagnostics, and a
+  spike-sorting pipeline that reads from the Distributed Archives for
+  Neurophysiology Data Integration (DANDI) in the Neurodata Without Borders
+  (NWB) format, behind a documented API with tutorials and a test suite.
+\item \textbf{A quantified account of what the diagnostics show}, rather than a
+  claim that they pass: that posterior accuracy improves with simulation budget
+  while calibration does not follow it; which parameters a budget can recover
+  and which it cannot; which conductances of a rhythmic circuit are identifiable
+  from its rhythm and which compensate for one another; and how two sorters
+  degrade with recording noise.
+\item \textbf{An honest negative result.} The DANDI Archive was unreachable from
+  our execution environment. We report the archive loader as implemented and
+  unit-tested but unexercised against live data, record the access check as a
+  dated artefact, and restrict our accuracy claims to the synthetic ground-truth
+  setting where accuracy is measurable at all.
+\end{enumerate}
+
+\section{Background and Related Work}
+
+\subsection{Simulation-based inference}
+
+When a model is specified as a simulator rather than a tractable likelihood,
+classical Bayesian inference does not apply. Simulation-based inference
+sidesteps the likelihood by learning from simulated parameter--data pairs
+\cite{cranmer2020}. Neural posterior estimation trains a conditional density
+estimator $q_\phi(\theta \mid x)$ on pairs drawn from the prior and the
+simulator, so that after training the posterior for any new observation is
+available without further simulation---the property known as amortisation
+\cite{greenberg2019}. Normalising flows, and neural spline flows in particular
+\cite{durkan2019}, are the usual density estimators because they handle the
+bounded, correlated, multi-modal posteriors that conductance-based models
+produce.
+
+The approach reached neuroscience through Gon{\c c}alves et
+al.~\cite{goncalves2020}, who applied it to Hodgkin--Huxley models and
+stomatogastric circuits and showed that posteriors, rather than point estimates,
+reveal the structure of parameter space. The \texttt{sbi} toolkit
+\cite{tejerocantero2020,boelts2025} made the methods broadly available.
+
+Calibration is the open problem. Simulation-based calibration \cite{talts2018}
+tests whether the rank of the ground-truth parameter within its posterior sample
+is uniform, as it must be if inference is correct; expected-coverage tests
+\cite{lemos2023} ask whether a nominal credible level contains the truth at that
+rate. Hermans et al.~\cite{hermans2022} applied these tests across
+benchmark problems and found systematic overconfidence. The tools exist; what is
+missing is their routine application.
+
+\subsection{Spike sorting}
+
+Extracellular electrodes record superimposed activity from several neurons, and
+spike sorting assigns each detected waveform to a putative unit. Modern sorters
+differ substantially in their algorithms---template matching in SpyKING CIRCUS
+\cite{yger2018}, iterative template refinement with drift correction in Kilosort
+\cite{pachitariu2024}---and, as SpikeForest showed \cite{magland2020},
+substantially in their results. SpikeInterface \cite{buccino2020} unified the
+interfaces, so that sorters, preprocessing and quality metrics became
+interchangeable components.
+
+Validation remains structurally hard, because ground truth is unavailable in an
+ordinary recording. Two routes exist: paired juxtacellular recordings, which are
+rare, and simulation, where the spike trains are known by construction
+\cite{buccino2021mearec}. In their absence, quality metrics such as
+signal-to-noise ratio (SNR) and inter-spike-interval (ISI) violations
+\cite{hill2011} act as
+proxies for isolation quality, and are the basis of automatic curation.
+
+The DANDI Archive, built on the NWB standard \cite{rubel2022}, now distributes large volumes of electrophysiology in a
+uniform format, which makes the analysis side of this pipeline reproducible in a
+way it previously was not.
+
+\subsection{What is missing}
+
+Each half of this workflow has excellent tooling, and the two halves are usually
+used by the same people on the same preparations---a conductance model of a
+neuron whose spikes were isolated by a sorter. They nonetheless live in separate
+software worlds with separate conventions. More importantly, in both halves the
+validation step is available but optional, and an optional check in a research
+workflow is a check that is often skipped. \pkg{} addresses both points: one
+library, one set of conventions, and diagnostics that are part of the documented
+path rather than an appendix to it.
+
+\section{Design and Implementation}
+
+\subsection{Architecture}
+
+\pkg{} is a pure-Python package with four modules. \texttt{models} holds the
+mechanistic simulators; \texttt{features} reduces raw traces to summary
+statistics; \texttt{inference} wraps neural posterior estimation and the
+posterior diagnostics; \texttt{sorting} covers recordings, sorting, quality
+metrics and scoring. The inference modules depend on \texttt{sbi}
+\cite{boelts2025} and the sorting modules on SpikeInterface \cite{buccino2020};
+the sorting dependencies are an optional extra, so a user who only fits models
+does not install a sorting stack.
+
+The design keeps the underlying library objects visible rather than wrapping
+them opaquely. \texttt{train\_npe} returns an \texttt{sbi} posterior object, and
+the sorting pipeline returns SpikeInterface sortings and analyzers, so anything
+those libraries support remains reachable. What \pkg{} adds is the surrounding
+discipline: budgeted simulation, diagnostics, provenance records and failure
+handling.
+
+\subsection{Mechanistic models}
+
+\begin{figure}[t]
+\centering
+\resultfigure{fig1_model_behaviour.pdf}
+\caption{Reference behaviour of the two shipped models. (a) Hodgkin--Huxley
+response to a step current. (b) The half-centre central pattern generator, with
+the two cells
+alternating.}
+\label{fig:models}
+\end{figure}
+
+Two simulators ship with the library, both vectorised over the parameter batch:
+a call with $n$ parameter sets integrates $n$ independent systems simultaneously
+using array operations. This is the difference between a feasible and an
+infeasible simulation budget---the budgets reported in
+Section~\ref{sec:validation} are minutes of laptop time, not hours of cluster
+time.
+
+\textbf{Hodgkin--Huxley.} A single-compartment conductance-based model in the
+tradition of Hodgkin and Huxley \cite{hodgkin1952}, with fast sodium,
+delayed-rectifier potassium, an M-type potassium current and a leak, driven by a
+step current, following the reduced cortical formulation of Pospischil et
+al.~\cite{pospischil2008} as used for inference by Gon{\c c}alves et
+al.~\cite{goncalves2020}. Eight parameters are inferred: four maximal
+conductances, the M-current time constant, the gate threshold offset, a noise
+amplitude and the leak reversal potential.
+
+Two numerical choices matter for robustness under a broad prior. Gating
+variables are advanced with an exponential-Euler update,
+$x \leftarrow x_\infty + (x - x_\infty)e^{-\Delta t/\tau}$, which keeps every
+gate inside $[0,1]$ for any step size, so an extreme prior draw degrades
+accuracy instead of producing \texttt{NaN}. The Pospischil rate functions contain
+removable singularities of the form $x/(e^{x}-1)$; these are evaluated through a
+series expansion in a neighbourhood of the singular voltage rather than guarded
+with an epsilon, which would bias the rate.
+
+\textbf{Half-centre central pattern generator (CPG).} Two neurons coupled by
+graded reciprocal inhibition,
+each carrying the spiking currents above plus a hyperpolarisation-activated
+current $I_h$ for post-inhibitory rebound and an M-type current whose
+accumulation terminates a burst. Seven parameters are inferred. The half-centre
+is the canonical minimal central pattern generator \cite{marder2001}, and it is
+deliberately degenerate: many conductance combinations produce near-identical
+rhythms \cite{prinz2004,marder2006}. That makes it a useful stress test, because
+a well-behaved posterior should expose the degeneracy rather than collapse onto
+one solution.
+
+\subsection{Summary statistics}
+
+Inference operates on summary vectors, not raw traces. The Hodgkin--Huxley
+extractor returns seven statistics---spike count, resting-potential mean and
+standard deviation, and the first four moments of the membrane potential during
+stimulation---following \cite{goncalves2020}. The CPG extractor returns eight
+rhythm descriptors: burst period and its coefficient of variation, duty cycle,
+spikes per burst, intra-burst firing rate, inter-cell phase lag, firing
+asymmetry and an alternation index.
+
+Both extractors are written so that degenerate input yields zeros rather than
+\texttt{NaN}. This is not cosmetic: a single non-finite row propagates through a
+density estimator's loss and destroys training, and silent traces are common
+under a prior broad enough to be honest.
+
+\subsection{Inference and diagnostics}
+
+\texttt{simulate\_for\_sbi} runs a simulator over a parameter batch in chunks,
+summarising and discarding each chunk, so memory stays flat as the budget grows;
+it drops non-finite rows and reports how many survived, together with the
+achieved simulation rate. \texttt{train\_npe} trains a neural spline flow and
+returns the amortised posterior.
+
+The diagnostics are the part we consider load-bearing:
+
+\begin{itemize}
+\item \textbf{Simulation-based calibration} \cite{talts2018}: ranks of the
+  ground-truth parameter within posterior samples, tested against uniformity
+  per parameter.
+\item \textbf{Empirical coverage}: the fraction of held-out cases whose truth
+  falls inside central credible intervals at several nominal levels, reported
+  with binomial standard errors.
+\item \textbf{Shrinkage and z-score}: posterior width relative to the prior, and
+  the standardised distance from posterior mean to truth. Together these
+  separate ``informative and accurate'' from ``confident and wrong''.
+\item \textbf{Normalised point-estimate error}: posterior-mean error divided by
+  prior range, so parameters on different scales are comparable and the
+  no-information baseline of $0.25$ is explicit.
+\item \textbf{Posterior-predictive checks}: re-simulation from posterior samples,
+  with the standardised discrepancy reported per feature so a statistic the
+  model cannot reproduce stays visible.
+\end{itemize}
+
+Because the first four all require posterior samples at the same held-out
+points, \texttt{evaluate\_posterior} draws once and derives all of them,
+reducing the cost of a full evaluation to roughly a third of the naive
+implementation.
+
+\subsection{Spike-sorting pipeline}
+
+The pipeline has four explicit stages---preprocess, sort, analyse,
+curate---because each changes what a unit count means, and a yield reported
+without them cannot be interpreted. Preprocessing band-pass filters and
+common-median references, then caches to binary, which most sorters require.
+Sorting dispatches to any SpikeInterface sorter. Analysis builds a sorting
+analyzer and computes quality metrics. Curation applies stated thresholds,
+defaulting to the conventions in \cite{hill2011,buccino2020}: SNR above $4$ and
+an ISI-violation ratio below $0.1$.
+
+Input comes from three sources behind one interface: a local NWB file, an asset
+resolved from a Dandiset through the DANDI API (streamed or downloaded), or a
+synthetic ground-truth recording. All three return a SpikeInterface recording,
+so downstream code is identical---and so is the sole epistemic difference, which
+the library makes explicit: only the synthetic path admits an accuracy number.
+
+Two failure-handling choices are deliberate. \texttt{SortingPipeline.run}
+records an error string in its run record instead of raising, so a sweep across
+sorters completes and reports which configuration failed rather than aborting at
+the first one. The DANDI loader raises a typed \texttt{DandiAccessError} rather
+than letting an HTTP traceback escape from deep inside a client library, so a
+caller can distinguish ``the archive is unreachable'' from ``this asset does not
+exist''.
+
+\subsection{Reproducibility practices}
+
+Every pipeline run returns a record carrying its preprocessing parameters,
+curation thresholds, per-stage wall times and a description of the recording.
+Every experiment in Section~\ref{sec:validation} writes a JSON record, and every
+figure is rendered from those records by a separate script, so a panel can
+always be traced to the run that produced it. The numerical values quoted in
+this paper are injected into the \LaTeX{} source from the same records rather
+than transcribed by hand.
+
+Long runs are made resumable, which is a reproducibility property rather than a
+convenience. The budget sweep writes its record after each condition, saves each
+trained posterior, and caches each diagnostic stage on completion, so an
+interrupted run resumes at the stage it reached instead of repeating the work.
+Because resuming regenerates the held-out set from the seed, the resumed run
+checks the regenerated reference observation against the stored record and
+refuses to continue if it differs---an interrupted sweep should either be
+comparable with its completed conditions or stop, not silently become a
+comparison between different test sets. The largest condition reported here was
+in fact produced by a resumed run after the first attempt was stopped by a
+wall-clock limit.
+
+The package ships \testCount{} tests covering simulator shape and stability
+under the full prior, the removable-singularity case in the rate functions,
+feature extraction on degenerate input, chunking invariance, posterior
+round-tripping, curation threshold logic, and typed failure of the archive
+loader when the network is unavailable. Three tutorial notebooks cover the two
+inference workflows and the sorting workflow end to end.
+
+\section{Validation}
+\label{sec:validation}
+
+\subsection{Setup}
+
+All experiments ran on a two-core cloud container with \SI{7}{\giga\byte} of
+memory and no GPU, using \texttt{sbi} 0.28.0, SpikeInterface \sortSIVersion{},
+PyTorch 2.15 and NumPy 2.5. Every experiment is a script in \texttt{experiments/}
+with a fixed seed, and writes a JSON record to \texttt{results/}.
+
+Inference experiments share a protocol. A uniform prior over the full
+biologically plausible range is sampled; the simulator and summary extractor
+produce training pairs; a neural spline flow is trained to convergence with
+\texttt{sbi}'s default early stopping; and the resulting posterior is evaluated
+on a held-out test set drawn from the same prior, which is generated once and
+reused across conditions so comparisons are like-for-like.
+
+We report four quantities per condition. \emph{Normalised error} is the
+posterior-mean error divided by the prior range. The reference value is
+$0.25$: a posterior that has learned nothing reproduces the prior, so its mean
+is the prior mean and its expected absolute error is a quarter of the prior
+range. We note this because the figure $1/3$ is sometimes quoted instead---that
+is the mean distance between two \emph{independent} uniform draws, which
+describes an estimator that samples the prior rather than reporting its mean,
+and using it as the baseline would flatter every posterior by comparison.
+\emph{Shrinkage} is $1 - (\sigma_\text{post}/\sigma_\text{prior})^2$.
+\emph{Coverage} is the fraction of held-out cases whose true parameter lies
+inside a central credible interval of the stated level. \emph{Simulation-based calibration} (SBC) reports per-parameter $\chi^2$ tests
+of rank uniformity.
+
+\subsection{Hodgkin--Huxley: accuracy against simulation budget}
+
+We trained posteriors at budgets of \hhBudgetLo{}, 5{,}000 and \hhBudgetHi{}
+simulations and evaluated all three on the same \hhNTest{} held-out cases, with
+\num{1000} posterior samples per case. Fig.~\ref{fig:budget} shows the result and
+Table~\ref{tab:budget} gives the numbers.
+
+\begin{table}[t]
+\caption{Hodgkin--Huxley posterior quality against simulation budget.
+Normalised error of $0.25$ marks an uninformative posterior; coverage should
+equal the nominal level.}
+\label{tab:budget}
+\centering
+\begin{tabular}{lccc}
+\toprule
+& \hhBudgetLo{} & 5{,}000 & \hhBudgetHi{} \\
+\midrule
+Median normalised error & \hhErrOneK{} & \hhErrFiveK{} & \hhErrTwentyK{} \\
+Coverage, 50\% interval & \hhCovFiftyOneK{} & \hhCovFiftyFiveK{} & \hhCovFiftyTwentyK{} \\
+Coverage, 90\% interval & \hhCovNinetyOneK{} & \hhCovNinetyFiveK{} & \hhCovNinetyTwentyK{} \\
+Coverage, 95\% interval & \hhCovNinetyFiveOneK{} & \hhCovNinetyFiveFiveK{} & \hhCovNinetyFiveTwentyK{} \\
+Median shrinkage & \hhShrinkOneK{} & \hhShrinkFiveK{} & \hhShrinkTwentyK{} \\
+Training time (s) & \hhTrainSecOneK{} & \hhTrainSecFiveK{} & \hhTrainSecTwentyK{} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure*}[t]
+\centering
+\resultfigurewide{fig3_budget_calibration.pdf}
+\caption{Posterior quality against simulation budget. (a) Median normalised
+posterior-mean error over \hhNTest{} held-out cases; the dashed line is the
+uninformative baseline. (b) Empirical coverage against nominal credible level;
+the diagonal is perfect calibration, points below it indicate overconfidence.
+The three coverage curves very nearly coincide---that they do, while panel (a)
+improves, is the result.}
+\label{fig:budget}
+\end{figure*}
+
+Three things are visible at once, and only the first is the one a budget sweep
+is usually run to show.
+
+Accuracy improves with budget, as expected: the median normalised error falls
+from \hhErrOneK{} at \hhBudgetLo{} simulations to \hhErrTwentyK{} at
+\hhBudgetHi{}, against $0.25$ for a posterior that has learned nothing from the
+data. Training cost rises from \hhTrainSecOneK{}~s to \hhTrainSecTwentyK{}~s;
+simulation remains cheap at roughly \hhSimRateTwentyK{} simulations per second
+on one machine, so the budget is bounded by training, not by the model.
+
+Calibration does not follow accuracy. Empirical coverage of the 50\% credible
+interval tracks its nominal level at every budget, but the 90\% and 95\%
+intervals sit below theirs throughout, reaching \hhCovNinetyTwentyK{} and
+\hhCovNinetyFiveTwentyK{} at the largest budget. The tails are a little too
+narrow: the posterior is slightly more confident than it has earned the right to
+be, and twenty times the simulation budget does not correct it. Simulation-based
+calibration reports the same thing per parameter---rank uniformity is not
+rejected at the 0.05 level for \hhSbcPassCount{} of \hhSbcTotal{} parameters at
+the largest budget, with a smallest $p$-value of \hhSbcMinP{}
+(Fig.~\ref{fig:sbc}). A user who needs a nominally 95\% interval to contain the
+truth 95\% of the time should know this, and no point estimate or
+posterior-mean error figure would have told them.
+
+Aggregate accuracy also conceals its own composition. A single median over eight
+parameters mixes parameters the observation determines with parameters it does
+not constrain at all, and reports a number that describes neither. The next
+subsection separates them.
+
+\subsection{Hodgkin--Huxley: which parameters are identifiable}
+
+Shrinkage separates the parameters this observation constrains from those it does
+not. Fig.~\ref{fig:posterior} shows the posterior marginals at the largest budget
+for a reference neuron firing a regular spike train.
+
+\begin{figure*}[t]
+\centering
+\resultfigurewide{fig2_hh_posterior.pdf}
+\caption{Posterior marginals for the reference Hodgkin--Huxley observation at the
+\hhBudgetHi{}-simulation budget, with the true value marked. Marginals that span
+the prior are the expected outcome for parameters a single step response cannot
+constrain, not a failure of inference.}
+\label{fig:posterior}
+\end{figure*}
+
+\begin{figure*}[t]
+\centering
+\resultfigurewide{fig4_sbc_ranks.pdf}
+\caption{Simulation-based calibration rank histograms at the largest budget. A
+calibrated posterior gives uniform ranks; the grey band is the 95\% interval
+under uniformity. A U-shape indicates overconfidence, a central hump
+underconfidence.}
+\label{fig:sbc}
+\end{figure*}
+
+Shrinkage sorts the eight parameters into three groups, and the sorting is the
+result.
+
+Three are well determined by a single step response at every budget. The gate
+threshold offset $V_T$ reaches shrinkage \hhShrinkVTHi{}, the leak reversal
+potential $E_{\mathrm{leak}}$ \hhShrinkELeakHi{} and the leak conductance
+$g_{\mathrm{leak}}$ \hhShrinkGLeakHi{}, with normalised errors of \hhErrVTHi{},
+\hhErrELeakHi{} and \hhErrGLeakHi{}. All three act directly on the resting
+potential and the spike threshold, which the summary statistics measure, so this
+is the expected outcome rather than a surprise.
+
+Two are bought by budget. The sodium conductance $\bar g_{\mathrm{Na}}$ moves
+from shrinkage \hhShrinkGbarNaLo{} at \hhBudgetLo{} simulations to
+\hhShrinkGbarNaHi{} at \hhBudgetHi{}, and the delayed-rectifier conductance
+$\bar g_K$ from \hhShrinkGbarKLo{} to \hhShrinkGbarKHi{}; their errors fall
+from \hhErrGbarNaLo{} to \hhErrGbarNaHi{} and from \hhErrGbarKLo{} to
+\hhErrGbarKHi{}. Neither posterior was wrong at the small budget; both were
+wide, and the diagnostic said so, which is the behaviour one wants from an
+estimator that is short of data. The M-type conductance $\bar g_M$ improves in
+the same direction but far more slowly, from \hhShrinkGbarMLo{} to
+\hhShrinkGbarMHi{}, and is still weakly constrained at the largest budget.
+
+Two are not recovered at any budget we ran, and they do not improve. The
+M-current time constant $\tau_{\max}$ ends at shrinkage \hhShrinkTauMaxHi{}
+with error \hhErrTauMaxHi{}, having started at \hhShrinkTauMaxLo{}---it moves
+the wrong way---and the noise amplitude $\sigma$ ends at \hhShrinkSigmaHi{}
+with error \hhErrSigmaHi{}. Both errors sit near the \num{0.25} an
+uninformative posterior scores, and a twentyfold increase in simulations buys
+neither of them anything. For $\tau_{\max}$ the reason is mechanistic: the
+reference neuron has a small M-type conductance, so the current whose kinetics
+$\tau_{\max}$ sets barely flows, and a time constant cannot be recovered from a
+current that is not there---which is also why $\bar g_M$ itself is slow to
+constrain. A wider prior on $\bar g_M$, or an observation containing a longer
+depolarisation, would be needed. The $\sigma$ case is less obvious, and the next
+subsection takes it up.
+
+The distinction between these groups is the practical payoff. A posterior that
+is wide because the budget is small and a posterior that is wide because the
+observation carries no information look identical in a point estimate and in an
+averaged error figure; shrinkage tells them apart, and it tells them apart
+per parameter. In the first case more simulations help; in the second they do
+not, and no amount of compute substitutes for an observation that does not carry
+the information.
+
+\subsection{Hodgkin--Huxley: a hypothesis the diagnostics refused}
+
+The $\sigma$ result above invites a question the diagnostics alone cannot
+settle: is the noise amplitude unidentifiable because the model's output is
+genuinely insensitive to it, or because the statistic meant to carry it does not
+carry it? The two have different remedies and the paper should not assert the
+first when the second is testable.
+
+Sweeping $\sigma$ across its full prior range with every other parameter fixed
+changes the seven summary statistics by less than their run-to-run variation; in
+particular \texttt{v\_rest\_std}, the statistic intended to measure it, does not
+vary monotonically with it. Inspecting the traces explains why.
+\texttt{v\_rest\_std} is the standard deviation of the membrane potential over the
+\SI{10}{\milli\second} before stimulus onset, and over that window the trace is
+also relaxing deterministically as the gating variables settle from their
+initial values. The settling transient and the stochastic fluctuation are
+conflated in one number, and at small $\sigma$ the transient is the larger of
+the two.
+
+\begin{figure*}[t]
+\centering
+\resultfigurewide{fig7_feature_ablation.pdf}
+\caption{Posterior shrinkage per parameter with the shipped seven statistics and
+with the detrended resting-potential standard deviation added. The intended
+repair does not lift $\sigma$, and the largest movement in the vector is on an
+unrelated parameter---the scale at which differences here are run-to-run
+variation.}
+\label{fig:ablation}
+\end{figure*}
+
+We tested that explanation as an ablation. The same \ablBudget{} simulated
+traces were summarised two ways---the library's \ablNFeatBase{} statistics, and
+those \ablNFeatBase{} plus the standard deviation of the pre-stimulus trace
+after a least-squares linear trend is removed---and a posterior was trained on
+each with the same prior, test set, network and seed, so the feature map is the
+only difference.
+
+\emph{The ablation refuted the explanation.} Shrinkage for $\sigma$ moved from
+\ablSigmaShrinkBase{} to \ablSigmaShrinkDet{}, which is no improvement, and its
+normalised error from \ablSigmaErrBase{} to \ablSigmaErrDet{}, against
+\num{0.25} for an uninformative posterior. The detrended statistic does not
+recover the parameter it was designed for. Worse for the hypothesis, the largest
+shrinkage change anywhere in the parameter vector was \ablMaxOtherChange{}, on
+$\bar g_K$---a parameter the new statistic has no reason to inform---which is
+larger than the change on $\sigma$ itself (Fig.~\ref{fig:ablation}). Both
+numbers are best read as run-to-run variation rather than as evidence of
+anything.
+
+So the settling transient is not, or not only, what hides $\sigma$. A linear fit
+removes a straight line, and the relaxation is exponential, so a plausible
+remaining explanation is that the detrend leaves most of the transient in place;
+another is that a current-noise amplitude in this prior range simply leaves too
+small a signature in \SI{10}{\milli\second} of membrane potential to be
+recovered at all. We have not distinguished between these, and we are not
+reporting a fix.
+
+We report the failed repair rather than omitting it, and we have not changed the
+shipped statistics on the strength of a hypothesis that did not survive its own
+test. Three things follow. The diagnostics did their job twice over---once to
+flag a parameter the posterior mean would have reported a confident value for,
+and once to reject our account of why. A calibration-only suite would have
+passed this case in both rounds, because a posterior that returns the prior is
+perfectly calibrated and perfectly uninformative; shrinkage and calibration
+answer different questions and a suite needs both. And small shrinkage
+differences should not be over-read: the change this intervention produced on an
+unrelated parameter exceeded the change on its target, which is the scale at
+which differences in this setting stop meaning anything.
+
+\subsection{Half-centre CPG: rhythm, regime and degeneracy}
+
+The CPG experiment used \cpgBudget{} simulations and \cpgNTest{} held-out cases.
+The reference rhythm (Fig.~\ref{fig:models}b) has a burst period of
+\cpgRefPeriod{}~ms, a duty cycle of \cpgRefDuty{}, \cpgRefSpikes{} spikes per
+burst, and a phase lag of \cpgRefPhase{}---antiphase bursting, the defining
+signature of a half-centre oscillator.
+
+Before inference, the prior predictive distribution answers a question worth
+asking: how much of conductance space produces a rhythm at all? Of
+\cpgBudget{} prior draws, \cpgAnyRhythmFrac{} produced a measurable burst period
+and \cpgBurstFrac{} produced alternating multi-spike bursting; the remainder were
+silent, tonic or winner-take-all. The rhythmic regime is a thin region of a
+seven-dimensional space, consistent with the picture from systematic parameter
+sweeps of stomatogastric circuits \cite{prinz2004}.
+
+\begin{figure*}[t]
+\centering
+\resultfigurewide{fig5_cpg_degeneracy.pdf}
+\caption{(a) Posterior width relative to the prior for each CPG conductance;
+values near 1 mean the rhythm leaves that parameter unconstrained. (b) Posterior
+correlation structure, showing which parameters compensate for one another. The
+diagonal is masked.}
+\label{fig:cpg}
+\end{figure*}
+
+Inference on the reference rhythm is well calibrated: empirical coverage is
+\cpgCovFifty{}, \cpgCovSixtyEight{}, \cpgCovNinety{} and \cpgCovNinetyFive{} at
+nominal levels of 0.5, 0.68, 0.9 and 0.95 over \cpgNTest{} held-out rhythms, and
+rank uniformity is not rejected at the 0.05 level for \cpgSbcPassCount{} of
+\cpgSbcTotal{} parameters. The median normalised error is \cpgErr{}, a modest
+but real improvement on the uninformative value of $0.25$.
+
+That modest aggregate figure conceals the structure that matters, which
+Fig.~\ref{fig:cpg}a makes visible. Posterior width relative to the prior ranges
+from \cpgNarrowest{} for \cpgNarrowestParam{} to \cpgWidest{} for
+\cpgWidestParam{}---that is, the rhythm pins down the adaptation conductance
+tightly while leaving the h-current and the delayed-rectifier conductance no
+better determined than the prior. Averaging error across parameters mixes these
+together and reports neither.
+
+The posterior-predictive check is the sharpest evidence that inference
+succeeded. Under the prior, \cpgBurstFrac{} of draws produce alternating
+bursting; among draws from the posterior for the reference rhythm,
+\cpgPpcBurstFrac{} do. The posterior has located the rhythm-generating region
+of conductance space, even though three of the seven individual conductances
+remain close to their prior width---degeneracy means the \emph{combination} is
+identified while the \emph{components} individually are not.
+
+Fig.~\ref{fig:cpg}b names the compensations responsible. The strongest pair is
+\cpgTopPair{} at \cpgTopCorr{}: a larger leak can be offset by weaker
+reciprocal inhibition while the rhythm is preserved. This is the posterior
+reproducing, from one simulated recording, the compensation structure that
+Prinz et al.~\cite{prinz2004} established by exhaustive search over millions of
+circuit configurations.
+
+\subsection{Spike sorting against ground truth}
+
+Two sorters bundled with SpikeInterface---SpyKING CIRCUS 2 \cite{yger2018} and
+Tridesclous 2---were scored on synthetic ground-truth recordings of
+\sortDuration{}~s across \sortChannels{} channels containing \sortUnits{} units,
+at noise levels from \sortNoiseLo{} to \sortNoiseHi{}~\textmu V. Accuracy here is
+$\mathrm{TP}/(\mathrm{TP}+\mathrm{FN}+\mathrm{FP})$ per matched unit---true
+positives over the sum of true positives, false negatives and false
+positives---following the SpikeInterface comparison convention
+\cite{buccino2020}.
+
+\begin{table}[t]
+\caption{Spike-sorting performance against synthetic ground truth. The
+recording contains \sortUnits{} units throughout; ``units'' is the number the
+sorter returned and ``curated'' the number surviving the quality thresholds.
+At the highest noise level Tridesclous~2 returns exactly the right \emph{number}
+of units while recovering only half of them correctly.}
+\label{tab:sorting}
+\centering
+\small
+\begin{tabular}{lcccc}
+\toprule
+Noise (\textmu V) & \sortNoiseA{} & \sortNoiseB{} & \sortNoiseC{} & \sortNoiseD{} \\
+\midrule
+\multicolumn{5}{l}{\emph{SpyKING CIRCUS 2}} \\
+\quad accuracy        & \sortSCAccA{}     & \sortSCAccB{}     & \sortSCAccC{}     & \sortSCAccD{} \\
+\quad well detected   & \sortSCWellDetA{} & \sortSCWellDetB{} & \sortSCWellDetC{} & \sortSCWellDetD{} \\
+\quad units / curated & \sortSCUnitsA{}/\sortSCCuratedA{} & \sortSCUnitsB{}/\sortSCCuratedB{} & \sortSCUnitsC{}/\sortSCCuratedC{} & \sortSCUnitsD{}/\sortSCCuratedD{} \\
+\addlinespace
+\multicolumn{5}{l}{\emph{Tridesclous 2}} \\
+\quad accuracy        & \sortTDCAccA{}     & \sortTDCAccB{}     & \sortTDCAccC{}     & \sortTDCAccD{} \\
+\quad well detected   & \sortTDCWellDetA{} & \sortTDCWellDetB{} & \sortTDCWellDetC{} & \sortTDCWellDetD{} \\
+\quad units / curated & \sortTDCUnitsA{}/\sortTDCCuratedA{} & \sortTDCUnitsB{}/\sortTDCCuratedB{} & \sortTDCUnitsC{}/\sortTDCCuratedC{} & \sortTDCUnitsD{}/\sortTDCCuratedD{} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:sorting} gives the numbers and Fig.~\ref{fig:sorting} the trend.
+Both sorters are close to each other and to ceiling at low noise, separate at
+\sortNoiseC{}~\textmu V, and degrade sharply at \sortNoiseD{}~\textmu V. The
+curation stage removes units only at the highest noise level, where the quality
+metrics finally disagree with the sorter's own confidence.
+
+\begin{figure*}[t]
+\centering
+\resultfigurewide{fig6_sorting_benchmark.pdf}
+\caption{Sorting performance against recording noise. (a) Mean accuracy against
+ground truth. (b) Fraction of ground-truth units recovered as well-detected.
+(c) Wall-clock runtime.}
+\label{fig:sorting}
+\end{figure*}
+
+\subsection{DANDI Archive accessibility}
+
+The archive loader was run against the live DANDI API on \dandiCheckedAt{}.
+The archive could not be reached. Both \texttt{api.dandiarchive.org} and the
+archive's S3 bucket were refused by the execution environment's network policy,
+from the cloud container and from a linked local machine alike, and the attempt
+is recorded with its timestamp in \texttt{results/exp4\_dandi\_access.json}.
+
+The consequence for this paper is specific and worth stating plainly. The code
+path that resolves a Dandiset asset and opens it as a recording is implemented
+and unit-tested, including its typed-failure behaviour, and the recorded run
+confirms that a network refusal surfaces as a \texttt{DandiAccessError} rather
+than an unhandled exception from an HTTP client. It has not been run against
+archive data. No claim in this paper rests on archive data, and the sorting
+results above are confined to the synthetic setting, which is also the only
+setting in which sorting accuracy can be measured at all.
+
+\section{Discussion}
+
+\subsection{What the diagnostics bought}
+
+Every claim in Section~\ref{sec:validation} rests on a check that could have
+come out otherwise, and three of them did come out in ways worth reporting.
+
+The first is the budget-calibration relationship. It is routine to report that a
+posterior ``converged'' and to show a marginal plot centred on the truth. The
+coverage curve in Fig.~\ref{fig:budget}b asks a harder question---whether the
+stated uncertainty is the real uncertainty---and answers it with a number per
+credible level. A practitioner reading Table~\ref{tab:budget} can decide whether
+their own budget is adequate for the precision they intend to claim, which a
+marginal plot does not support.
+
+The second is the spike-sorting unit count. At the highest noise level,
+Tridesclous 2 returned \sortTDCUnitsHighNoise{} units from a recording
+containing \sortUnits{}, while recovering only
+\sortTDCWellDetHighNoise{} of the ground-truth units as well-detected and
+scoring \sortTDCAccHighNoise{} mean accuracy. A plausible unit count and a
+correct unit count are different things, and only the ground-truth comparison
+separates them. This is the concrete form of the argument for shipping
+validation alongside the pipeline: the failure is invisible in the pipeline's
+own output.
+
+The third is the one we did not go looking for, and it is the one that came out
+worst for us. Shrinkage flagged the noise amplitude as unconstrained; we
+proposed a cause---a statistic conflating a settling transient with the
+fluctuation it was meant to measure---and the ablation designed to confirm it
+refuted it instead. We have left the shipped statistics alone and reported the
+negative result.
+
+That sequence is the argument of this paper in miniature, and it is worth more
+than a successful repair would have been. A point estimate would have returned a
+confident value for a parameter the data do not constrain. A calibration-only
+suite would have passed the case twice, because a posterior that returns the
+prior is perfectly calibrated and perfectly uninformative. It took a second,
+different diagnostic to flag the problem, and a controlled ablation to establish
+that our explanation for it was wrong. Validation that can only confirm is not
+validation; the value of a check is in its capacity to come out against you, and
+this one did.
+
+\subsection{Degeneracy is a result, not a defect}
+
+The CPG posterior is wide along several conductance axes. Read as a failure of
+point estimation that is disappointing; read as inference it is the correct
+answer, and it reproduces from a single rhythm what Prinz et
+al.~\cite{prinz2004} established by brute-force search over millions of circuit
+configurations---that very different conductance sets produce
+near-indistinguishable network output. The practical consequence for a
+modeller is that reporting a single fitted conductance set for such a circuit
+overstates what the data support, and the posterior correlation structure
+(Fig.~\ref{fig:cpg}b) names which parameters are trading off.
+
+\subsection{Limitations}
+
+\textbf{The DANDI path is unexercised.} As reported in
+Section~\ref{sec:validation}, the archive was unreachable from our environment.
+The loader's failure behaviour is tested and was exercised by a real network
+refusal, but its success path has not run against archive data. We regard this
+as the most significant gap in the present validation, and it is the first
+thing a user with network access should confirm.
+
+\textbf{Synthetic ground truth is not real data.} Simulated recordings have
+known spike trains, which is why accuracy is measurable at all, but their noise
+is stationary, their units do not drift, and their waveforms come from a
+generative model rather than from tissue. The accuracy figures here should be
+read as a comparison between sorters under controlled conditions, not as an
+estimate of what either achieves on an in-vivo recording. SpikeForest
+\cite{magland2020} remains the reference for that question.
+
+\textbf{Two sorters, both bundled.} We benchmarked the sorters that install
+without external binaries. Kilosort \cite{pachitariu2024} and the original
+SpyKING CIRCUS \cite{yger2018} are in wide use and are reachable through the
+same SpikeInterface interface, but were outside the environment available here.
+
+\textbf{Single-round inference.} We used amortised single-round neural posterior
+estimation throughout. Sequential methods concentrate simulations near the
+observation and typically reach a given accuracy with a smaller budget, at the
+cost of amortisation; the budget curves here should not be read as the frontier
+of what simulation-based inference can achieve on these models.
+
+\textbf{Summary statistics are a modelling choice.} Both models are reduced to
+hand-designed summary vectors, which discard information in a way that bounds
+how sharp any posterior can be---and, as Section~\ref{sec:validation} shows, can
+fail to carry a parameter at all while appearing to measure it. Learned
+embeddings are supported by the underlying toolkit and would be the natural next
+comparison, and on the evidence here a learned embedding is the more promising
+route than hand-repairing the statistic: our attempt at the latter failed. Why
+$\sigma$ is unrecoverable from these traces remains open.
+
+\textbf{Calibration, not training, is the expensive stage.} The cost of this
+suite is not evenly spread, and it is not where one would guess. Evaluating a
+posterior over the held-out set is cheap because the sampling batches across
+test cases: \ablDiagSec{}~s against \ablTrainSec{}~s of training in the ablation
+of Section~\ref{sec:validation}. Simulation-based calibration is the expensive
+one, because it needs posterior samples for every test case, and
+\texttt{sbi}'s direct posterior draws them by rejection against the prior box. At
+the \hhBudgetHi{} budget the calibration stage did not finish inside the
+two-hour wall-clock limit of our first attempt, which is why the condition was
+produced by a resumed run.
+
+The cause is leakage, and it is strongly observation-dependent. Probing the
+trained flow on one held-out observation, \ablAcceptRate{} of raw proposals fell
+inside the prior support, while during the same run \texttt{sbi} emitted its
+low-acceptance warning for a different observation---so a single acceptance
+figure, including ours, does not characterise a run. Users planning a sweep
+should budget for calibration rather than fitting, and the number of held-out
+cases is the parameter to turn down first.
+
+\subsection{Future work}
+
+The immediate items follow from the limitations: exercise the archive path on a
+real Dandiset and report yield and quality metrics there; add learned summary
+embeddings and compare against the hand-designed statistics; and extend the
+sorter comparison to the externally installed sorters. A further direction is to
+close the loop between the two halves of the library---fitting a mechanistic
+model to spike trains that the sorting pipeline itself produced, so that the
+uncertainty introduced by sorting propagates into the posterior over
+conductances rather than being discarded at the boundary between the two steps.
+
+\section{Conclusion}
+
+\pkg{} packages two standard neurophysiology workflows---posterior inference for
+mechanistic neuron models, and spike sorting from NWB recordings---in one
+documented library, with the validation step treated as part of the workflow
+rather than an optional appendix. The accompanying measurements show what that
+discipline yields: a budget sweep in which accuracy improves and calibration
+does not follow it; a hypothesis about our own summary statistics that an
+ablation refuted; a posterior that exposes the degeneracy of a rhythmic circuit
+instead of hiding it behind a point estimate; a sorter comparison in which unit
+count and unit correctness visibly diverge; and a reproducibility gap that we
+report rather than conceal. Several of these are results we would not have
+chosen; that is what distinguishes a check from a demonstration. The library, its \testCount{} tests, its tutorials
+and every script that produced the numbers above are released under a BSD
+licence.
+
+\section*{Data and Code Availability}
+
+The library, the experiment scripts, the JSON records behind every number in
+this paper, and the figure-rendering code are distributed together. Each figure
+is regenerated from its record by \texttt{experiments/make\_figures.py}, and the
+numerical values in this manuscript are injected from the same records by
+\texttt{experiments/make\_macros.py}.
+
+\section*{AI Use Disclosure}
+
+This manuscript and the accompanying software were produced with substantial
+assistance from an AI system, which wrote the library code, designed and ran the
+experiments, verified the bibliographic records against primary sources, and
+drafted the text. All reported numbers are outputs of the included scripts
+rather than model-generated estimates. The author reviewed and is responsible
+for the content.
+
+\bibliographystyle{unsrt}
+\bibliography{refs}
+
+\end{document}

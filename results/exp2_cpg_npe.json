@@ -1,0 +1,372 @@
+{
+  "experiment": "exp2_cpg_npe",
+  "model": "two-cell half-centre CPG (7 parameters)",
+  "parameter_names": [
+    "gbar_Na",
+    "gbar_K",
+    "g_leak",
+    "gbar_h",
+    "gbar_M",
+    "g_syn",
+    "tau_syn"
+  ],
+  "feature_names": [
+    "burst_period",
+    "period_cv",
+    "duty_cycle",
+    "spikes_per_burst",
+    "intraburst_rate",
+    "phase_lag",
+    "firing_asymmetry",
+    "alternation_index"
+  ],
+  "prior_bounds": {
+    "gbar_Na": [
+      20.0,
+      120.0
+    ],
+    "gbar_K": [
+      2.0,
+      40.0
+    ],
+    "g_leak": [
+      0.01,
+      0.5
+    ],
+    "gbar_h": [
+      0.2,
+      1.5
+    ],
+    "gbar_M": [
+      0.05,
+      0.8
+    ],
+    "g_syn": [
+      1.0,
+      8.0
+    ],
+    "tau_syn": [
+      20.0,
+      120.0
+    ]
+  },
+  "simulator_config": {
+    "dt_ms": 0.05,
+    "duration_ms": 3000.0,
+    "transient_ms": 500.0,
+    "i_inj": 12.0
+  },
+  "seed": 20261213,
+  "budget": 10000,
+  "n_valid": 10000,
+  "simulation": {
+    "n_simulations": 10000,
+    "wall_seconds": 255.79782170599992,
+    "n_valid": 10000,
+    "simulations_per_second": 39.09337434270044
+  },
+  "train_seconds": 136.0143509569998,
+  "prior_predictive_regimes": {
+    "n": 10000,
+    "alternating_bursting_fraction": 0.1593,
+    "any_rhythm_fraction": 0.3696,
+    "silent_or_nonrhythmic_fraction": 0.6304,
+    "median_period_ms_bursting": 560.9000244140625,
+    "median_spikes_per_burst_bursting": 5.800000190734863,
+    "median_duty_cycle_bursting": 0.2831851541996002
+  },
+  "reference_theta": [
+    60.0,
+    10.0,
+    0.1,
+    0.6,
+    0.2,
+    2.0,
+    50.0
+  ],
+  "reference_features": [
+    523.2000122070312,
+    0.002447677543386817,
+    0.4337920546531677,
+    21.600000381469727,
+    91.0384292602539,
+    0.500095546245575,
+    0.027027027681469917,
+    0.9450625777244568
+  ],
+  "n_test": 100,
+  "normalised_error_median_overall": 0.20089176722935267,
+  "normalised_error_median_per_parameter": [
+    0.15066846847534182,
+    0.27084600298028244,
+    0.21140551080509107,
+    0.2297150630217332,
+    0.1659577290217082,
+    0.19790470600128174,
+    0.1872259521484375
+  ],
+  "shrinkage_median_per_parameter": [
+    0.2939244619367827,
+    0.08068305408699694,
+    0.26454466467217697,
+    0.026813324889015167,
+    0.3353174611843482,
+    0.2533311997568213,
+    0.10907238378680356
+  ],
+  "zscore_abs_median_per_parameter": [
+    0.7243357002735138,
+    0.9766727685928345,
+    0.8486469089984894,
+    0.7933047115802765,
+    0.7602659463882446,
+    0.8346951305866241,
+    0.7549598515033722
+  ],
+  "coverage_levels": [
+    0.5,
+    0.68,
+    0.9,
+    0.95
+  ],
+  "coverage_pooled": [
+    0.48142857142857143,
+    0.6842857142857142,
+    0.89,
+    0.9571428571428571
+  ],
+  "coverage_per_parameter": [
+    [
+      0.48,
+      0.43,
+      0.45,
+      0.54,
+      0.53,
+      0.43,
+      0.51
+    ],
+    [
+      0.65,
+      0.66,
+      0.65,
+      0.72,
+      0.72,
+      0.67,
+      0.72
+    ],
+    [
+      0.85,
+      0.88,
+      0.95,
+      0.89,
+      0.88,
+      0.9,
+      0.88
+    ],
+    [
+      0.96,
+      0.95,
+      0.99,
+      0.96,
+      0.96,
+      0.94,
+      0.94
+    ]
+  ],
+  "sbc_chi2_pvals": [
+    0.008878977453844982,
+    0.3669177991127526,
+    0.09657817385182604,
+    0.11538658258886124,
+    0.5955485072842059,
+    0.6786857852960748,
+    0.5341462169096916
+  ],
+  "reference_posterior_relative_width": [
+    0.8876174325761659,
+    1.010687305889631,
+    0.8221581615770902,
+    1.0277052432679028,
+    0.24580117450057817,
+    0.33866864197646546,
+    0.4879509902273102
+  ],
+  "reference_posterior_correlations": [
+    {
+      "pair": [
+        "g_leak",
+        "g_syn"
+      ],
+      "correlation": -0.6535139046870592
+    },
+    {
+      "pair": [
+        "g_leak",
+        "gbar_M"
+      ],
+      "correlation": -0.652620413893043
+    },
+    {
+      "pair": [
+        "gbar_Na",
+        "g_syn"
+      ],
+      "correlation": 0.5052164573406236
+    },
+    {
+      "pair": [
+        "gbar_M",
+        "tau_syn"
+      ],
+      "correlation": -0.41390051917004106
+    },
+    {
+      "pair": [
+        "gbar_M",
+        "g_syn"
+      ],
+      "correlation": 0.38022036786373814
+    },
+    {
+      "pair": [
+        "gbar_Na",
+        "gbar_M"
+      ],
+      "correlation": -0.27170753887227733
+    },
+    {
+      "pair": [
+        "g_syn",
+        "tau_syn"
+      ],
+      "correlation": -0.19277334651599515
+    },
+    {
+      "pair": [
+        "gbar_K",
+        "g_leak"
+      ],
+      "correlation": -0.17357228168684088
+    },
+    {
+      "pair": [
+        "gbar_K",
+        "g_syn"
+      ],
+      "correlation": 0.1424203819514495
+    },
+    {
+      "pair": [
+        "gbar_K",
+        "tau_syn"
+      ],
+      "correlation": 0.14171411689383132
+    },
+    {
+      "pair": [
+        "gbar_K",
+        "gbar_M"
+      ],
+      "correlation": -0.13013230014048993
+    },
+    {
+      "pair": [
+        "gbar_Na",
+        "tau_syn"
+      ],
+      "correlation": -0.11649843688352868
+    },
+    {
+      "pair": [
+        "gbar_h",
+        "g_syn"
+      ],
+      "correlation": 0.11371905124638407
+    },
+    {
+      "pair": [
+        "gbar_Na",
+        "g_leak"
+      ],
+      "correlation": 0.09220242330932472
+    },
+    {
+      "pair": [
+        "gbar_K",
+        "gbar_h"
+      ],
+      "correlation": -0.05759068015816481
+    },
+    {
+      "pair": [
+        "gbar_Na",
+        "gbar_h"
+      ],
+      "correlation": 0.05551789424442233
+    },
+    {
+      "pair": [
+        "gbar_h",
+        "tau_syn"
+      ],
+      "correlation": -0.03869330351674063
+    },
+    {
+      "pair": [
+        "g_leak",
+        "tau_syn"
+      ],
+      "correlation": -0.036658033807345045
+    },
+    {
+      "pair": [
+        "gbar_Na",
+        "gbar_K"
+      ],
+      "correlation": 0.025322606138659193
+    },
+    {
+      "pair": [
+        "g_leak",
+        "gbar_h"
+      ],
+      "correlation": 0.0028994246585768496
+    },
+    {
+      "pair": [
+        "gbar_h",
+        "gbar_M"
+      ],
+      "correlation": 0.0010971887638266114
+    }
+  ],
+  "ppc_standardised_discrepancy": [
+    -0.05205360517055272,
+    -0.7896544331105074,
+    0.26870736954328284,
+    0.10783884711617273,
+    0.12868554687096334,
+    0.321385066695746,
+    -0.4683989637372345,
+    1.2438433390758088
+  ],
+  "ppc_predictive_mean": [
+    533.8467892857145,
+    0.06897712364286666,
+    0.41545102454598626,
+    20.678595376845372,
+    88.10605245814276,
+    0.48209507875743296,
+    0.0461630795032062,
+    0.8624099600075311
+  ],
+  "ppc_regimes": {
+    "n": 200,
+    "alternating_bursting_fraction": 0.99,
+    "any_rhythm_fraction": 0.99,
+    "silent_or_nonrhythmic_fraction": 0.01,
+    "median_period_ms_bursting": 498.975,
+    "median_spikes_per_burst_bursting": 19.5,
+    "median_duty_cycle_bursting": 0.4176946390448921
+  }
+}

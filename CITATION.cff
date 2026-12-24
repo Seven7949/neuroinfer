@@ -1,0 +1,41 @@
+cff-version: 1.2.0
+title: "neuroinfer: simulation-based inference and spike sorting for neurophysiology"
+message: "If you use this software, please cite it and the underlying methods."
+type: software
+authors:
+  - family-names: Parte
+    given-names: Kshitij
+repository-code: "https://github.com/Seven7949/neuroinfer"
+version: 0.1.0
+date-released: "2026-12-13"
+license: BSD-3-Clause
+abstract: >-
+  A Python library coupling neural posterior estimation for mechanistic neuron
+  models (Hodgkin-Huxley, half-centre CPG) with a reproducible spike-sorting
+  pipeline for DANDI/NWB recordings. Posteriors ship with calibration
+  diagnostics; sortings ship with ground-truth scoring or an explicit statement
+  that accuracy is unmeasurable on the data at hand.
+keywords:
+  - computational neuroscience
+  - simulation-based inference
+  - spike sorting
+  - Hodgkin-Huxley
+  - central pattern generator
+  - DANDI
+references:
+  - type: article
+    title: "sbi reloaded: a toolkit for simulation-based inference workflows"
+    authors:
+      - family-names: Boelts
+        given-names: Jan
+    journal: Journal of Open Source Software
+    year: 2025
+    doi: 10.21105/joss.07754
+  - type: article
+    title: "SpikeInterface, a unified framework for spike sorting"
+    authors:
+      - family-names: Buccino
+        given-names: Alessio P.
+    journal: eLife
+    year: 2020
+    doi: 10.7554/eLife.61834

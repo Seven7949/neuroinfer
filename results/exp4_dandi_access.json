@@ -1,0 +1,25 @@
+{
+  "experiment": "exp4_dandi_access",
+  "checked_at_utc": "2026-12-13T10:14:35.129992+00:00",
+  "dns": {
+    "api.dandiarchive.org": {
+      "resolved": false,
+      "error": "gaierror: [Errno -2] Name or service not known"
+    },
+    "dandiarchive.s3.amazonaws.com": {
+      "resolved": false,
+      "error": "gaierror: [Errno -2] Name or service not known"
+    }
+  },
+  "api": {
+    "000409": {
+      "reachable": false,
+      "error": "could not reach the DANDI Archive for Dandiset 000409: HTTPSConnectionPool(host='api.dandiarchive.org', port=443): Max retries exceeded with url: /api/dandisets/000409/versions/draft/assets/ (Caused by ProxyError('Unable to connect to proxy', OSError('Tunnel connection failed: 403 Forbidden (agent proxy: no rule or network setting allows this host)')))"
+    },
+    "000053": {
+      "reachable": false,
+      "error": "could not reach the DANDI Archive for Dandiset 000053: HTTPSConnectionPool(host='api.dandiarchive.org', port=443): Max retries exceeded with url: /api/dandisets/000053/versions/draft/assets/ (Caused by ProxyError('Unable to connect to proxy', OSError('Tunnel connection failed: 403 Forbidden (agent proxy: no rule or network setting allows this host)')))"
+    }
+  },
+  "any_reachable": false
+}

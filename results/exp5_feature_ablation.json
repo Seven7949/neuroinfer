@@ -1,0 +1,100 @@
+{
+  "experiment": "exp5_feature_ablation",
+  "question": "Is the near-zero shrinkage for sigma a property of the model, or of the statistic meant to carry it?",
+  "budget": 5000,
+  "n_test": 200,
+  "n_valid": 5000,
+  "seed": 20261213,
+  "parameter_names": [
+    "gbar_Na",
+    "gbar_K",
+    "g_leak",
+    "gbar_M",
+    "tau_max",
+    "V_t",
+    "sigma",
+    "E_leak"
+  ],
+  "sigma_index": 6,
+  "conditions": {
+    "baseline": {
+      "flow_acceptance_rate": 0.95505,
+      "feature_names": [
+        "n_spikes",
+        "v_rest_mean",
+        "v_rest_std",
+        "v_stim_mean",
+        "v_stim_std",
+        "v_stim_skew",
+        "v_stim_kurtosis"
+      ],
+      "n_features": 7,
+      "train_seconds": 203.28837463299897,
+      "diagnostic_seconds": 6.793489735999174,
+      "shrinkage_median_per_parameter": [
+        0.5184320880869682,
+        0.3070555215326151,
+        0.6441726677837811,
+        0.15051795891273434,
+        0.09907924115479122,
+        0.8511607058203845,
+        0.03591638821995252,
+        0.8971742417607824
+      ],
+      "normalised_error_median_per_parameter": [
+        0.1062376154293804,
+        0.18848404973253208,
+        0.08419154832553498,
+        0.24337943126050846,
+        0.2281044135659428,
+        0.07832069396972656,
+        0.22777190321361804,
+        0.03762336144080529
+      ],
+      "normalised_error_median_overall": 0.13536092984474313,
+      "sigma_shrinkage": 0.03591638821995252,
+      "sigma_normalised_error": 0.22777190321361804
+    },
+    "detrended": {
+      "flow_acceptance_rate": 0.9643,
+      "feature_names": [
+        "n_spikes",
+        "v_rest_mean",
+        "v_rest_std",
+        "v_stim_mean",
+        "v_stim_std",
+        "v_stim_skew",
+        "v_stim_kurtosis",
+        "v_rest_std_detrended"
+      ],
+      "n_features": 8,
+      "train_seconds": 210.16897390099984,
+      "diagnostic_seconds": 9.647775269000704,
+      "shrinkage_median_per_parameter": [
+        0.5643019736933266,
+        0.3947808133257777,
+        0.6569890279387913,
+        0.16247813862702926,
+        0.08336499367012384,
+        0.8294740952940494,
+        -0.006244798302865395,
+        0.9167762491862157
+      ],
+      "normalised_error_median_per_parameter": [
+        0.0983828898495848,
+        0.18912641724536952,
+        0.09321270609601456,
+        0.22433381474878533,
+        0.23273005081435383,
+        0.08751358032226564,
+        0.21796495845669345,
+        0.04028866107647236
+      ],
+      "normalised_error_median_overall": 0.14009492251053912,
+      "sigma_shrinkage": -0.006244798302865395,
+      "sigma_normalised_error": 0.21796495845669345
+    }
+  },
+  "sigma_shrinkage_gain": -0.04216118652281792,
+  "max_other_shrinkage_change": 0.08772529179316257
+}
