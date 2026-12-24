@@ -1,0 +1,271 @@
+# Adversarial review pass — neuroinfer paper
+
+An adversarial rigor pass applied to this paper's own claims, in the same
+spirit as the one in the learning-rule-identifiability project. Every number
+below is recomputed from `results/` and `paper/results_macros.tex`.
+
+Status key: **open** (not yet addressed) · **partial** · **done**
+
+---
+
+## P1 — The headline claim is not statistically supported · done
+
+The paper's central claim is that accuracy improves with simulation budget
+while calibration does not follow it. The calibration half rests on the 90% and
+95% coverage sitting below nominal. Recomputed as exact binomial tests against
+n = 200:
+
+| Level | Budget | Observed | Nominal | Exact p |
+|---|---|---|---|---|
+| 90% | 1,000 | 0.869 (174/200) | 0.90 | 0.157 |
+| 90% | 5,000 | 0.870 (174/200) | 0.90 | 0.157 |
+| 90% | 20,000 | 0.869 (174/200) | 0.90 | 0.157 |
+| 95% | 1,000 | 0.920 (184/200) | 0.95 | 0.071 |
+| 95% | 5,000 | 0.928 (186/200) | 0.95 | 0.192 |
+| 95% | 20,000 | 0.924 (185/200) | 0.95 | 0.105 |
+
+Not one deficit reaches significance at 0.05. The paper lists "reported with
+binomial standard errors" among the diagnostics but states no interval in the
+results text and performs no test. The deficits are 1.4–2.0 SE.
+
+The defensible version of the claim is weaker and still interesting: coverage
+is *flat* across a twentyfold budget increase while accuracy improves by a third.
+Flatness is well supported. "The tails are a little too narrow" is not.
+
+**Fix:** state the binomial CI on every coverage figure; recast the claim as
+flatness rather than deficit; or raise n_test until the deficit can be tested.
+At the observed effect size, detecting a 3-point deficit at 90% with 80% power
+needs roughly n = 800.
+
+## P2 — SBC does not survive multiple-comparison correction · done
+
+`results/exp1_sbc_pvals_20000.json` holds eight p-values:
+
+```
+0.161  0.109  0.735  0.858  0.710  0.305  0.0165  0.0079
+```
+
+The paper reports "rank uniformity is not rejected for 6 of 8 parameters" and
+quotes the minimum as 0.008. Under Benjamini-Hochberg at FDR 0.05 the rank-1
+threshold is 0.00625 and the rank-2 threshold is 0.0125; both candidates fail.
+Bonferroni gives the same answer. **Corrected, 8 of 8 parameters pass.**
+
+Expected false positives across eight uncorrected tests at α = 0.05 is 0.4, so
+observing two is unremarkable.
+
+This is the same issue the learning-rule project fixed with a grid-wide BH
+correction. Applying one standard across both projects matters, because a
+reviewer who reads both will notice the asymmetry.
+
+The CPG has the same structure: 6 of 7 pass uncorrected, m = 7.
+
+**Fix:** report BH-corrected SBC results, and say plainly that no parameter's
+rank uniformity is rejected after correction.
+
+## P3 — The shared test set makes "coverage is flat" partly circular · partial
+
+By design the held-out set "is generated once and reused across conditions so
+comparisons are like-for-like." That is right for comparing accuracy. But it
+means the three coverage figures are computed on the *same* 200 cases, so they
+are strongly correlated, and the near-identity of 0.869 / 0.870 / 0.869 is in
+part a property of that one test-set draw rather than three independent
+confirmations.
+
+**Fix:** either draw an independent held-out set per budget and report the
+spread, or state explicitly that the coverage stability is within-test-set and
+therefore not independent evidence.
+
+## P4 — The paper contradicts its own noise floor · done
+
+Section V-D concludes that a shrinkage change of 0.088 on an unrelated
+parameter is "the scale at which differences in this setting stop meaning
+anything." Three per-parameter findings in Section V-C move by less than that:
+
+| Parameter | 1,000 | 20,000 | Δ | vs 0.088 floor |
+|---|---|---|---|---|
+| gbar_Na | 0.072 | 0.609 | +0.537 | above |
+| gbar_K | 0.258 | 0.607 | +0.349 | above |
+| V_T | 0.580 | 0.948 | +0.368 | above |
+| E_leak | 0.762 | 0.929 | +0.167 | above |
+| g_leak | 0.495 | 0.792 | +0.297 | above |
+| **gbar_M** | 0.150 | 0.225 | **+0.075** | **below** |
+| **tau_max** | 0.107 | 0.050 | **−0.057** | **below** |
+| **sigma** | 0.001 | 0.051 | **+0.050** | **below** |
+
+"The M-current time constant ends at shrinkage 0.050, having started at
+0.107 — it moves the wrong way" is a movement of 0.057, below the paper's own
+stated noise floor. The same applies to gbar_M's improvement and sigma's.
+
+**Fix:** drop the directional reading of tau_max, or establish the noise floor
+properly with repeated seeds instead of inferring it from a single ablation pair.
+
+## P5 — Two coverage figures get opposite verdicts and are indistinguishable · done
+
+The HH 90% coverage (0.869, n = 200) is presented as evidence that calibration
+does not follow accuracy. The CPG 90% coverage (0.890, n = 100) is presented as
+"well calibrated." Fisher exact on 174/200 vs 89/100 gives **p = 0.711** — the
+two are not distinguishable. Two verdicts, one effect.
+
+**Fix:** apply one threshold to both, and let it fall where it falls.
+
+## P6 — The sorting benchmark contains a unit no sorter ever detects · partial
+
+In `results/exp3_sorting_benchmark.json`, `accuracy_per_unit` index 7 is `0`
+in **all eight runs** — both sorters, all four noise levels, including 2.5 µV
+where everything else is at or near 1.0.
+
+The recording is generated once with a single fixed seed (`SEED = 20261213` in
+`experiments/exp3_sorting_benchmark.py`) and reused across the sweep, so the
+same unit is undetectable throughout. The practical consequence:
+
+- Maximum attainable mean accuracy is **11/12 = 0.9167**.
+- Reported low-noise accuracy is 0.916 (SpyKING CIRCUS 2) and 0.914
+  (Tridesclous 2) — i.e. both sorters are at ceiling, *exactly*.
+- The paper says both are "close to ceiling at low noise" without stating that
+  the ceiling is 0.917 rather than 1.0, or why.
+
+A ground-truth unit invisible to two independent sorters at the lowest noise
+level is more likely a generator artefact — a low-amplitude template, or one
+sited away from the probe — than a shared algorithmic failure.
+
+**Fix:** inspect unit 7's template amplitude and spike count; if it is not
+detectable by construction, either exclude it and say so, or report accuracy
+against the 11 detectable units and state the exclusion.
+
+## P7 — Well-detected fraction carries no discriminating signal · done
+
+`well_detected_fraction` is identical for both sorters at every noise level:
+0.917, 0.917, 0.833, 0.500. With 12 ground-truth units the metric moves only in
+steps of 1/12 ≈ 8.3%, so collisions are expected. It is not a bug, but the
+paper treats it as independent evidence alongside accuracy (Fig. 6b), and it
+separates the sorters nowhere.
+
+**Fix:** say that the metric does not discriminate at this unit count, or drop
+the panel.
+
+## P8 — Single seed throughout, no replicates · partial
+
+- One training run per budget condition.
+- One synthetic recording per (sorter, noise) cell — `n_runs = 8` is
+  2 sorters × 4 noise levels, not 8 repeats.
+- The run-to-run noise estimate in P4 comes from a single pair of runs.
+
+The claim that SpyKING CIRCUS 2 and Tridesclous 2 "separate at 10 µV"
+(0.880 vs 0.810) rests on one recording each, with no error bars. The
+learning-rule project runs 3–5 seeds per condition; this one runs 1.
+
+**Fix:** 3+ seeds per condition, report the spread. This is the single change
+that would do most for the paper's credibility.
+
+## P9 — Budget is confounded with training effort · partial
+
+Training time: 10 s at 1,000 simulations, 248 s at 5,000, 654 s at 20,000. The
+jump from 10 s to 248 s is 25× for 5× the data, which suggests sbi's default
+early stopping fired almost immediately at the smallest budget. If the 1,000
+posterior is undertrained rather than data-limited, the budget curve partly
+measures training effort rather than simulation count.
+
+**Fix:** report epochs completed and the early-stopping trigger per condition,
+or fix the epoch count across budgets.
+
+## P10 — "Minutes of laptop time" is contradicted later · done
+
+Section IV-B says the budgets are "minutes of laptop time, not hours of cluster
+time." Section VI-C reports that the calibration stage at the 20,000 budget did
+not finish inside a two-hour wall-clock limit. Both cannot be read as describing
+the same pipeline. The setup section also specifies a two-core cloud container,
+not a laptop.
+
+**Fix:** scope the claim to simulation (where it holds: ~508 sims/s) and state
+the pipeline cost honestly.
+
+## P11 — The tau_max explanation does not match the number it explains · done
+
+The mechanistic account — "the reference neuron has a small M-type conductance,
+so the current whose kinetics tau_max sets barely flows" — is about the single
+reference observation. The shrinkage and error figures quoted beside it are
+aggregates over 200 held-out cases drawn from the prior, across which gbar_M
+varies over its full range. A property of one observation cannot explain an
+aggregate over 200.
+
+**Fix:** either quote the reference-observation shrinkage, or give an
+explanation that holds across the prior.
+
+## P12 — AI use disclosure is a submission risk, not a methods flaw · open
+
+The disclosure states that an AI system "wrote the library code, designed and
+ran the experiments, verified the bibliographic records against primary
+sources, and drafted the text," with the author reviewing. Venue policies vary
+and several would question authorship where experimental design is included.
+
+This also bears on the mentorship and supervision route: both LFX and GSoC, and
+any supervisor conversation, assume you can defend every choice in the work
+yourself. The honesty of the disclosure is right. The exposure is practical.
+
+**Fix:** check the target venue's policy before submission, and be able to
+derive every number in the paper unaided.
+
+---
+
+## What holds up
+
+Worth recording, because an adversarial pass that finds only faults is not
+calibrated either:
+
+- **The degeneracy result is sound.** The posterior-predictive check is the
+  strongest evidence in the paper: 15.9% of prior draws produce alternating
+  bursting against 99.0% of posterior draws. That is a large effect that needs
+  no significance test, and it supports the claim that the combination is
+  identified while components are not.
+- **The CPG compensation structure** (g_leak / g_syn at −0.65) reproduces a
+  known result from an independent method.
+- **The unit-count divergence holds.** Tridesclous 2 returns exactly 12 units
+  from a 12-unit recording at 20 µV while recovering half of them — a plausible
+  count and a correct count genuinely differ, and only ground truth separates
+  them. This claim survives the pass intact.
+- **The refuted ablation is reported honestly** and is the paper's best
+  methodological moment.
+- **The DANDI limitation** is recorded as a dated artefact rather than buried.
+- **Provenance** — every number injected from JSON records rather than typed —
+  is what made this review possible at all.
+
+
+---
+
+## P13 — A hardcoded scratch path made one experiment unrunnable · done
+
+`experiments/exp3_sorting_benchmark.py` set its working directory to an
+absolute path from the machine the experiments were run on:
+
+```python
+WORK = Path("/tmp/claude-0/s/968253142866/scratchpad/exp3_runs")
+```
+
+That directory does not exist anywhere else, so the sorting benchmark — one of
+five experiment scripts, behind Table 2, Fig. 6 and the unit-count argument in
+the Discussion — could not be re-run by any reader. In a paper whose stated
+discipline is that every figure traces to the run that produced it and whose
+Data and Code Availability section offers the scripts for exactly that purpose,
+this is the most serious reproducibility defect found in the pass, and it was
+invisible from the manuscript.
+
+**Fixed:** the path now resolves to the system temporary directory, overridable
+with `NEUROINFER_WORK`.
+
+**Worth doing next:** a clean-checkout smoke test that runs each
+`experiments/*.py` far enough to fail on a missing path, so this class of bug
+cannot ship again. No other hardcoded absolute path remains in the repository.
+
+---
+
+## Record of this pass
+
+- Statistical corrections applied to the manuscript: P1, P2, P4, P5, P7, P10, P11.
+- Stated as limitations, pending the re-runs they need: P3, P6, P8, P9.
+- Code fix: P13.
+- Open: P12 (venue policy on AI use).
+- `experiments/make_macros.py` now computes the Benjamini-Hochberg counts,
+  exact binomial p-values, Wilson intervals, the never-detected unit count and
+  the attainable accuracy ceiling, so every new number in the manuscript is
+  generated from the records rather than typed by hand, as the rest already were.
+- The manuscript compiles: 10 pages, no errors.

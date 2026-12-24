@@ -43,6 +43,54 @@ def pct(value, places: int = 1) -> str:
     return f"{value * 100:.{places}f}\\%"
 
 
+def binom_p_two_sided(k: int, n: int, p: float) -> float:
+    """Exact two-sided binomial p-value, by the method of small p-values.
+
+    Standard library only: the paper's macros are generated on whatever
+    interpreter is to hand, and depending on SciPy here would make the
+    manuscript unbuildable on a machine that can still run the experiments.
+    """
+    from math import comb
+
+    def pmf(i: int) -> float:
+        return comb(n, i) * (p ** i) * ((1 - p) ** (n - i))
+
+    observed = pmf(k)
+    # Floating-point slack, or the observed outcome itself can be excluded.
+    tol = observed * (1 + 1e-7)
+    return min(1.0, sum(pmf(i) for i in range(n + 1) if pmf(i) <= tol))
+
+
+def wilson_ci(k: int, n: int, z: float = 1.959964) -> tuple[float, float]:
+    """Wilson score interval, which behaves near 0 and 1 where Wald does not."""
+    if n == 0:
+        return (0.0, 1.0)
+    phat = k / n
+    denom = 1 + z * z / n
+    centre = (phat + z * z / (2 * n)) / denom
+    half = z * ((phat * (1 - phat) / n + z * z / (4 * n * n)) ** 0.5) / denom
+    return (max(0.0, centre - half), min(1.0, centre + half))
+
+
+def bh_not_rejected(pvals: list, alpha: float = 0.05) -> int:
+    """Count hypotheses NOT rejected under Benjamini-Hochberg at ``alpha``.
+
+    Rank uniformity is tested once per parameter, so the per-parameter 0.05
+    level is not the level of the family. Reporting an uncorrected count
+    overstates the evidence for miscalibration in proportion to the number of
+    parameters.
+    """
+    m = len(pvals)
+    if m == 0:
+        return 0
+    ordered = sorted(pvals)
+    largest_k = 0
+    for i, p in enumerate(ordered, start=1):
+        if p <= alpha * i / m:
+            largest_k = i
+    return m - largest_k
+
+
 def load(name: str) -> dict | None:
     path = RESULTS / name
     if not path.exists():
@@ -108,6 +156,46 @@ def main() -> None:
         macros["hhSbcPassCount"] = str(sum(1 for p in pvals if p > 0.05))
         macros["hhSbcTotal"] = str(len(pvals))
         macros["hhSbcMinP"] = fmt(min(pvals))
+        # Family-wise view: one rank-uniformity test per parameter means the
+        # uncorrected count is not the count a reader should act on.
+        macros["hhSbcPassCountBH"] = str(bh_not_rejected(pvals))
+        macros["hhSbcBhCrit"] = f"{0.05 / len(pvals):.5f}"
+
+        # Is each coverage deficit distinguishable from its nominal level at
+        # this test-set size? Stating the interval stops a three-point gap
+        # being read as a finding when it is inside the noise.
+        n_test = int(exp1["n_test"])
+        for b in budgets:
+            tag = names.get(b, b)
+            entry_b = exp1["budgets"][b]
+            for level, label in ((0.9, "Ninety"), (0.95, "NinetyFive")):
+                if level not in entry_b["coverage_levels"]:
+                    continue
+                obs = entry_b["coverage_pooled"][
+                    entry_b["coverage_levels"].index(level)
+                ]
+                k = round(obs * n_test)
+                lo_ci, hi_ci = wilson_ci(k, n_test)
+                macros[f"hhCov{label}{tag}P"] = fmt(
+                    binom_p_two_sided(k, n_test, level)
+                )
+                macros[f"hhCov{label}{tag}CI"] = (
+                    f"[{lo_ci:.3f}, {hi_ci:.3f}]"
+                )
+        macros["hhCovAnySignificant"] = (
+            "yes" if any(
+                binom_p_two_sided(
+                    round(
+                        exp1["budgets"][b]["coverage_pooled"][
+                            exp1["budgets"][b]["coverage_levels"].index(level)
+                        ] * n_test
+                    ), n_test, level,
+                ) < 0.05
+                for b in budgets
+                for level in (0.9, 0.95)
+                if level in exp1["budgets"][b]["coverage_levels"]
+            ) else "no"
+        )
 
         shrink = exp1["budgets"][hi]["shrinkage_median_per_parameter"]
         macros["hhShrinkMax"] = fmt(max(shrink), 2)
@@ -173,6 +261,13 @@ def main() -> None:
         pv = exp2["sbc_chi2_pvals"]
         macros["cpgSbcPassCount"] = str(sum(1 for q in pv if q > 0.05))
         macros["cpgSbcTotal"] = str(len(pv))
+        macros["cpgSbcPassCountBH"] = str(bh_not_rejected(pv))
+        cpg_n = int(exp2["n_test"])
+        if 0.9 in levels:
+            k_cpg = round(pooled[levels.index(0.9)] * cpg_n)
+            macros["cpgCovNinetyP"] = fmt(binom_p_two_sided(k_cpg, cpg_n, 0.9))
+            lo_ci, hi_ci = wilson_ci(k_cpg, cpg_n)
+            macros["cpgCovNinetyCI"] = f"[{lo_ci:.3f}, {hi_ci:.3f}]"
 
         top = exp2["reference_posterior_correlations"][0]
         # Math mode: a signed correlation printed in text mode renders its sign
@@ -230,6 +325,25 @@ def main() -> None:
                 macros[f"sort{tag}Curated{idx}"] = str(row["n_units_curated"])
             for i, level in enumerate(sorted(exp3["noise_levels_uv"])):
                 macros[f"sortNoise{'ABCDEFGH'[i]}"] = fmt(level, 1)
+
+        # A ground-truth unit that scores zero in every run, at every noise
+        # level and under both sorters, is not a sorter failure: it bounds the
+        # accuracy any sorter can reach on this recording. Reporting accuracy
+        # against an implied ceiling of 1.0 would overstate the gap.
+        per_unit = [r.get("accuracy_per_unit") for r in runs]
+        if all(isinstance(v, list) and v for v in per_unit):
+            n_units_gt = len(per_unit[0])
+            never = [
+                i for i in range(n_units_gt)
+                if all(run[i] == 0 for run in per_unit)
+            ]
+            macros["sortNeverDetected"] = str(len(never))
+            macros["sortNeverDetectedIdx"] = (
+                ", ".join(str(i) for i in never) or "none"
+            )
+            macros["sortCeiling"] = fmt(
+                (n_units_gt - len(never)) / n_units_gt
+            )
 
     # ---------------- experiment 4: DANDI ----------------------------------
     exp4 = load("exp4_dandi_access.json")

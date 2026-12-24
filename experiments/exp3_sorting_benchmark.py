@@ -14,6 +14,8 @@ import json
 import shutil
 import time
 import warnings
+import os
+import tempfile
 from pathlib import Path
 
 warnings.filterwarnings("ignore")
@@ -35,7 +37,13 @@ NUM_CHANNELS = 32
 NUM_UNITS = 12
 SEED = 20261213
 RESULTS = Path(__file__).resolve().parents[1] / "results"
-WORK = Path("/tmp/claude-0/s/968253142866/scratchpad/exp3_runs")
+# Scratch space for sorter output. Sorters write large intermediate files, so
+# this deliberately stays outside the repository; override with NEUROINFER_WORK
+# to put it on a faster or larger disk.
+WORK = Path(
+    os.environ.get("NEUROINFER_WORK")
+    or (Path(tempfile.gettempdir()) / "neuroinfer_exp3_runs")
+)
 
 
 def main() -> dict:

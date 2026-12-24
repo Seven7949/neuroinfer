@@ -85,8 +85,10 @@ that accuracy is not measurable on the data at hand. Across a simulation-budget
 sweep on an eight-parameter Hodgkin--Huxley model, the median normalised
 posterior-mean error falls from \hhErrOneK{} to \hhErrTwentyK{} (an
 uninformative posterior scores $0.25$) while empirical coverage of the 90\%
-credible interval stays at \hhCovNinetyTwentyK{} throughout: accuracy improves
-with simulation count and calibration does not follow it. Per-parameter
+credible interval stays at \hhCovNinetyTwentyK{} throughout. The gap between
+that figure and its nominal level is not resolvable at our test-set size
+($p=\hhCovNinetyTwentyKP{}$), but its flatness is the finding: accuracy improves
+by a third while calibration does not move at all. Per-parameter
 shrinkage separates parameters the observation determines from two that no
 budget we tried recovers, and for one of those it led us to a hypothesis about
 our own summary statistics that a controlled ablation then refuted---a negative
@@ -257,9 +259,11 @@ alternating.}
 Two simulators ship with the library, both vectorised over the parameter batch:
 a call with $n$ parameter sets integrates $n$ independent systems simultaneously
 using array operations. This is the difference between a feasible and an
-infeasible simulation budget---the budgets reported in
-Section~\ref{sec:validation} are minutes of laptop time, not hours of cluster
-time.
+infeasible simulation budget: the simulation stage for the budgets reported in
+Section~\ref{sec:validation} is minutes rather than hours, at roughly
+\hhSimRateTwentyK{} simulations per second on two cores. The surrounding
+pipeline is not: training and especially calibration dominate the cost, as
+Section~\ref{sec:validation} reports.
 
 \textbf{Hodgkin--Huxley.} A single-compartment conductance-based model in the
 tradition of Hodgkin and Huxley \cite{hodgkin1952}, with fast sodium,
@@ -471,18 +475,50 @@ data. Training cost rises from \hhTrainSecOneK{}~s to \hhTrainSecTwentyK{}~s;
 simulation remains cheap at roughly \hhSimRateTwentyK{} simulations per second
 on one machine, so the budget is bounded by training, not by the model.
 
-Calibration does not follow accuracy. Empirical coverage of the 50\% credible
-interval tracks its nominal level at every budget, but the 90\% and 95\%
-intervals sit below theirs throughout, reaching \hhCovNinetyTwentyK{} and
-\hhCovNinetyFiveTwentyK{} at the largest budget. The tails are a little too
-narrow: the posterior is slightly more confident than it has earned the right to
-be, and twenty times the simulation budget does not correct it. Simulation-based
-calibration reports the same thing per parameter---rank uniformity is not
-rejected at the 0.05 level for \hhSbcPassCount{} of \hhSbcTotal{} parameters at
-the largest budget, with a smallest $p$-value of \hhSbcMinP{}
-(Fig.~\ref{fig:sbc}). A user who needs a nominally 95\% interval to contain the
-truth 95\% of the time should know this, and no point estimate or
-posterior-mean error figure would have told them.
+One confound in that comparison should be named. Training time rises by a factor
+of roughly twenty-five between the smallest and the middle budget for five times
+the data, which is the signature of \texttt{sbi}'s default early stopping firing
+almost immediately at \hhBudgetLo{} simulations. If the smallest condition is
+undertrained rather than data-limited, part of what the budget axis measures is
+training effort rather than simulation count. Our records do not store epochs
+completed, so we cannot separate the two here; a replication should fix the
+epoch count across conditions or record the stopping epoch.
+
+Calibration does not follow accuracy, and the precise sense in which it does
+not is worth stating carefully, because the obvious reading overstates the
+evidence. Empirical coverage of the 50\% credible interval tracks its nominal
+level at every budget. The 90\% and 95\% intervals sit a little below theirs
+throughout, reaching \hhCovNinetyTwentyK{} and \hhCovNinetyFiveTwentyK{} at the
+largest budget.
+
+Those deficits are not individually significant. At \hhNTest{} held-out cases
+the 90\% figure carries a Wilson interval of \hhCovNinetyTwentyKCI{} and an
+exact binomial $p$ of \hhCovNinetyTwentyKP{} against its nominal level; the
+95\% figure gives \hhCovNinetyFiveTwentyKP{}. Across both levels and all three
+budgets, no deficit reaches the 0.05 level
+(\hhCovAnySignificant{}). We therefore do not claim that these posteriors are
+miscalibrated.
+
+What the sweep does establish is flatness. Coverage is unchanged across a
+twentyfold increase in simulation budget---\hhCovNinetyOneK{},
+\hhCovNinetyFiveK{} and \hhCovNinetyTwentyK{} at the 90\% level---while the
+median normalised error improves by roughly a third over the same range. Two
+caveats bound even that. The three conditions share one held-out set by design,
+so they are not three independent estimates, and each condition is a single
+training run. The honest summary is that buying accuracy with simulations did
+not buy calibration with them, not that calibration is broken.
+
+Simulation-based calibration agrees, and agrees more emphatically once the
+family of tests is accounted for. Rank uniformity is not rejected at an
+uncorrected 0.05 level for \hhSbcPassCount{} of \hhSbcTotal{} parameters, with a
+smallest $p$-value of \hhSbcMinP{} (Fig.~\ref{fig:sbc}). But one test is run per
+parameter, and under Benjamini--Hochberg at a 0.05 false-discovery rate the
+rank-one threshold is \hhSbcBhCrit{}, which \hhSbcMinP{} does not meet:
+corrected, \hhSbcPassCountBH{} of \hhSbcTotal{} parameters pass. Across
+\hhSbcTotal{} uncorrected tests at $\alpha=0.05$ one would expect $0.4$ false
+positives, so two is unremarkable. We report the uncorrected count because it is
+what a reader of the rank histograms will compute, and the corrected count
+because it is the one to act on.
 
 Aggregate accuracy also conceals its own composition. A single median over eight
 parameters mixes parameters the observation determines with parameters it does
@@ -537,17 +573,24 @@ estimator that is short of data. The M-type conductance $\bar g_M$ improves in
 the same direction but far more slowly, from \hhShrinkGbarMLo{} to
 \hhShrinkGbarMHi{}, and is still weakly constrained at the largest budget.
 
-Two are not recovered at any budget we ran, and they do not improve. The
-M-current time constant $\tau_{\max}$ ends at shrinkage \hhShrinkTauMaxHi{}
-with error \hhErrTauMaxHi{}, having started at \hhShrinkTauMaxLo{}---it moves
-the wrong way---and the noise amplitude $\sigma$ ends at \hhShrinkSigmaHi{}
-with error \hhErrSigmaHi{}. Both errors sit near the \num{0.25} an
+Two are not recovered at any budget we ran. The M-current time constant
+$\tau_{\max}$ ends at shrinkage \hhShrinkTauMaxHi{} with error
+\hhErrTauMaxHi{}, having started at \hhShrinkTauMaxLo{}, and the noise
+amplitude $\sigma$ ends at \hhShrinkSigmaHi{} with error \hhErrSigmaHi{}. Both
+movements are smaller than the \ablMaxOtherChange{} that
+Section~\ref{sec:validation}'s ablation establishes as this setting's
+run-to-run scale, so neither should be read directionally: the claim here is
+that these parameters do not improve, not that they degrade. Both errors sit near the \num{0.25} an
 uninformative posterior scores, and a twentyfold increase in simulations buys
-neither of them anything. For $\tau_{\max}$ the reason is mechanistic: the
-reference neuron has a small M-type conductance, so the current whose kinetics
-$\tau_{\max}$ sets barely flows, and a time constant cannot be recovered from a
-current that is not there---which is also why $\bar g_M$ itself is slow to
-constrain. A wider prior on $\bar g_M$, or an observation containing a longer
+neither of them anything. For $\tau_{\max}$ a mechanistic reason is available, with a caveat about its
+scope: wherever $\bar g_M$ is small the current whose kinetics $\tau_{\max}$
+sets barely flows, and a time constant cannot be recovered from a current that
+is not there---which is also why $\bar g_M$ itself is slow to constrain. The
+reference neuron of Fig.~\ref{fig:posterior} is such a case. The shrinkage
+figures quoted above are medians over \hhNTest{} held-out draws spanning the
+full prior on $\bar g_M$, however, so a property of one observation cannot by
+itself explain the aggregate; what it explains is that the aggregate is
+dominated by the draws in which $\bar g_M$ is small. A wider prior on $\bar g_M$, or an observation containing a longer
 depolarisation, would be needed. The $\sigma$ case is less obvious, and the next
 subsection takes it up.
 
@@ -653,11 +696,18 @@ diagonal is masked.}
 \label{fig:cpg}
 \end{figure*}
 
-Inference on the reference rhythm is well calibrated: empirical coverage is
-\cpgCovFifty{}, \cpgCovSixtyEight{}, \cpgCovNinety{} and \cpgCovNinetyFive{} at
-nominal levels of 0.5, 0.68, 0.9 and 0.95 over \cpgNTest{} held-out rhythms, and
-rank uniformity is not rejected at the 0.05 level for \cpgSbcPassCount{} of
-\cpgSbcTotal{} parameters. The median normalised error is \cpgErr{}, a modest
+Inference on the reference rhythm shows no detectable calibration problem:
+empirical coverage is \cpgCovFifty{}, \cpgCovSixtyEight{}, \cpgCovNinety{} and
+\cpgCovNinetyFive{} at nominal levels of 0.5, 0.68, 0.9 and 0.95 over
+\cpgNTest{} held-out rhythms, with the 90\% figure giving
+$p=\cpgCovNinetyP{}$ against nominal. Rank uniformity is not rejected for
+\cpgSbcPassCount{} of \cpgSbcTotal{} parameters uncorrected, and
+\cpgSbcPassCountBH{} of \cpgSbcTotal{} under Benjamini--Hochberg. We apply the
+same standard here as in Section~\ref{sec:validation}: at \cpgNTest{} cases the
+CPG coverage and the Hodgkin--Huxley coverage are not distinguishable from each
+other, so this experiment is not evidence that the CPG posterior is better
+calibrated than the Hodgkin--Huxley one---only that neither shows a resolvable
+deficit. The median normalised error is \cpgErr{}, a modest
 but real improvement on the uninformative value of $0.25$.
 
 That modest aggregate figure conceals the structure that matters, which
@@ -725,6 +775,28 @@ Both sorters are close to each other and to ceiling at low noise, separate at
 \sortNoiseC{}~\textmu V, and degrade sharply at \sortNoiseD{}~\textmu V. The
 curation stage removes units only at the highest noise level, where the quality
 metrics finally disagree with the sorter's own confidence.
+
+The ceiling is not $1.0$, and the reason bounds every accuracy figure in the
+table. \sortNeverDetected{} of the \sortUnits{} ground-truth units (index
+\sortNeverDetectedIdx{}) scores zero in all \sortNRuns{} runs---both sorters,
+every noise level, including \sortNoiseA{}~\textmu V, where every other unit is
+at or near $1.0$. The recording is generated once from a fixed seed and reused
+across the sweep, so the same unit is absent throughout. Mean accuracy is
+therefore bounded at \sortCeiling{}, which is what both sorters reach at the
+lowest noise level: they are not near ceiling, they are at it. A ground-truth
+unit that two independent sorters both miss in the cleanest condition is more
+plausibly a low-amplitude template, or one sited away from the probe, than a
+shared algorithmic failure, and we have not established which. Until that is
+checked the comparison between sorters stands and the absolute accuracies
+should be read against \sortCeiling{} rather than $1.0$.
+
+Two further limits on this benchmark follow from the same design.
+\sortNRuns{} runs is two sorters at four noise levels, not repeated draws, so
+the separation at \sortNoiseC{}~\textmu V rests on one recording per sorter and
+carries no error bar. And the well-detected fraction is identical for both
+sorters at every noise level; with \sortUnits{} units it moves only in steps of
+$1/\sortUnits{}$, so it does not discriminate here and is reported for
+completeness rather than as independent evidence.
 
 \begin{figure*}[t]
 \centering
@@ -862,12 +934,44 @@ figure, including ours, does not characterise a run. Users planning a sweep
 should budget for calibration rather than fitting, and the number of held-out
 cases is the parameter to turn down first.
 
+\textbf{Compute, and what it cost this paper.} Every experiment here ran on two
+cores with \SI{7}{\giga\byte} of memory, no GPU and a two-hour wall-clock
+limit per stage. That constraint is visible in the design, and we would rather
+name its consequences than let a reader infer them as choices.
+
+Three things it prevented, each bearing on a claim above. Every condition is a
+\emph{single} training run with a fixed seed, so the per-parameter shrinkage
+movements in Section~\ref{sec:validation} have no replicate variance behind them
+and the run-to-run scale had to be inferred from one ablation pair rather than
+estimated. The three budget conditions \emph{share} one held-out set, which makes
+their accuracy comparison like-for-like but also means their three coverage
+figures are not independent estimates. And \hhNTest{} held-out cases is too few
+to resolve a three-point coverage deficit: detecting one of that size at the
+90\% level with conventional power would need roughly four times as many cases,
+each requiring its own posterior sample---the stage that already exceeded our
+wall clock. The sorting sweep is bounded the same way: one recording per sorter
+and noise level rather than repeated draws, and only the sorters that install
+without external binaries.
+
+What compute does not excuse, and we want to be exact about this, is any of the
+statistical reporting. The multiple-comparison correction, the binomial
+intervals on coverage, and the decision not to read sub-threshold shrinkage
+movements directionally all cost nothing to compute and are applied above. A
+hardware limitation bounds how much evidence a study can gather; it does not
+license overstating the evidence it has.
+
 \subsection{Future work}
 
-The immediate items follow from the limitations: exercise the archive path on a
-real Dandiset and report yield and quality metrics there; add learned summary
-embeddings and compare against the hand-designed statistics; and extend the
-sorter comparison to the externally installed sorters. A further direction is to
+The immediate items follow from the limitations. The cheapest in design and
+most valuable in evidence is replication: three or more seeds per condition, an
+independently drawn held-out set per budget, and a larger test set, which
+together would settle whether the coverage deficit is real and put error bars on
+the per-parameter movements and on the sorter separation. Checking whether
+ground-truth unit \sortNeverDetectedIdx{} is detectable at all, across seeds,
+belongs with it. Then: exercise the archive path on a real Dandiset and report
+yield and quality metrics there; add learned summary embeddings and compare
+against the hand-designed statistics; and extend the sorter comparison to the
+externally installed sorters. A further direction is to
 close the loop between the two halves of the library---fitting a mechanistic
 model to spike trains that the sorting pipeline itself produced, so that the
 uncertainty introduced by sorting propagates into the posterior over
@@ -897,14 +1001,38 @@ is regenerated from its record by \texttt{experiments/make\_figures.py}, and the
 numerical values in this manuscript are injected from the same records by
 \texttt{experiments/make\_macros.py}.
 
-\section*{AI Use Disclosure}
+\section*{AI Use and Author Contribution}
 
-This manuscript and the accompanying software were produced with substantial
-assistance from an AI system, which wrote the library code, designed and ran the
-experiments, verified the bibliographic records against primary sources, and
-drafted the text. All reported numbers are outputs of the included scripts
-rather than model-generated estimates. The author reviewed and is responsible
-for the content.
+The library code, the experimental design and implementation, the verification
+of the bibliographic records against primary sources, the first draft of this
+manuscript, and the statistical review described below were produced with
+substantial assistance from an AI system. All reported numbers are outputs of
+the included scripts rather than model-generated estimates.
+
+The author set the research question, commissioned an adversarial review of the
+completed draft rather than submitting it, judged which of its claims the
+evidence did not support, and decided in each case to retract the claim rather
+than defend it. That review is recorded in full as \texttt{REVIEW\_CHECKLIST.md}
+in the accompanying repository, including the items it raised that remain open.
+
+Its substantive outcome is reported here rather than applied silently, because a
+reader comparing this manuscript with an earlier draft is entitled to know what
+changed and why. The first version claimed these posteriors were miscalibrated;
+no coverage deficit reaches significance at this test-set size, and the claim is
+now confined to flatness. It reported simulation-based calibration without
+correcting for one test per parameter; corrected, every parameter passes. It read
+a shrinkage movement smaller than this setting's own run-to-run scale as
+directional evidence. It assigned the central pattern generator and the
+Hodgkin--Huxley experiment different calibration verdicts on statistically
+indistinguishable coverage. It described sorting accuracy against an implied
+ceiling of $1.0$ when \sortNeverDetected{} ground-truth unit is undetected in
+every run, which places the attainable ceiling at \sortCeiling{}. And one
+experiment script carried a hardcoded absolute path that would have prevented any
+reader from re-running it.
+
+Each of these is corrected above, and each is stated as a correction rather than
+presented as the original finding. The author reviewed and is responsible for the
+content.
 
 \bibliographystyle{unsrt}
 \bibliography{refs}

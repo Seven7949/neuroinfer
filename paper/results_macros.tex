@@ -22,7 +22,9 @@
 \newcommand{\cpgConstrainedNames}{gbar\_M, g\_syn, tau\_syn}
 \newcommand{\cpgCovFifty}{0.481}
 \newcommand{\cpgCovNinety}{0.890}
+\newcommand{\cpgCovNinetyCI}{[0.814, 0.937]}
 \newcommand{\cpgCovNinetyFive}{0.957}
+\newcommand{\cpgCovNinetyP}{0.738}
 \newcommand{\cpgCovSixtyEight}{0.684}
 \newcommand{\cpgErr}{0.201}
 \newcommand{\cpgMedianPeriod}{561}
@@ -36,6 +38,7 @@
 \newcommand{\cpgRefPhase}{0.50}
 \newcommand{\cpgRefSpikes}{21.6}
 \newcommand{\cpgSbcPassCount}{6}
+\newcommand{\cpgSbcPassCountBH}{7}
 \newcommand{\cpgSbcTotal}{7}
 \newcommand{\cpgSimRate}{39.1}
 \newcommand{\cpgTopCorr}{$-0.65$}
@@ -47,15 +50,28 @@
 \newcommand{\hhBestParam}{V\_t}
 \newcommand{\hhBudgetHi}{20{,}000}
 \newcommand{\hhBudgetLo}{1{,}000}
+\newcommand{\hhCovAnySignificant}{no}
 \newcommand{\hhCovFiftyFiveK}{0.496}
 \newcommand{\hhCovFiftyOneK}{0.484}
 \newcommand{\hhCovFiftyTwentyK}{0.473}
 \newcommand{\hhCovNinetyFiveFiveK}{0.928}
+\newcommand{\hhCovNinetyFiveFiveKCI}{[0.886, 0.958]}
+\newcommand{\hhCovNinetyFiveFiveKP}{0.192}
 \newcommand{\hhCovNinetyFiveK}{0.870}
+\newcommand{\hhCovNinetyFiveKCI}{[0.816, 0.910]}
+\newcommand{\hhCovNinetyFiveKP}{0.157}
 \newcommand{\hhCovNinetyFiveOneK}{0.920}
+\newcommand{\hhCovNinetyFiveOneKCI}{[0.874, 0.950]}
+\newcommand{\hhCovNinetyFiveOneKP}{0.071}
 \newcommand{\hhCovNinetyFiveTwentyK}{0.924}
+\newcommand{\hhCovNinetyFiveTwentyKCI}{[0.880, 0.954]}
+\newcommand{\hhCovNinetyFiveTwentyKP}{0.105}
 \newcommand{\hhCovNinetyOneK}{0.869}
+\newcommand{\hhCovNinetyOneKCI}{[0.816, 0.910]}
+\newcommand{\hhCovNinetyOneKP}{0.157}
 \newcommand{\hhCovNinetyTwentyK}{0.869}
+\newcommand{\hhCovNinetyTwentyKCI}{[0.816, 0.910]}
+\newcommand{\hhCovNinetyTwentyKP}{0.157}
 \newcommand{\hhCovSixtyEightFiveK}{0.655}
 \newcommand{\hhCovSixtyEightOneK}{0.645}
 \newcommand{\hhCovSixtyEightTwentyK}{0.643}
@@ -80,8 +96,10 @@
 \newcommand{\hhErrVTLo}{0.124}
 \newcommand{\hhNParams}{8}
 \newcommand{\hhNTest}{200}
+\newcommand{\hhSbcBhCrit}{0.00625}
 \newcommand{\hhSbcMinP}{0.008}
 \newcommand{\hhSbcPassCount}{6}
+\newcommand{\hhSbcPassCountBH}{8}
 \newcommand{\hhSbcTotal}{8}
 \newcommand{\hhShrinkELeakHi}{0.929}
 \newcommand{\hhShrinkELeakLo}{0.762}
@@ -113,9 +131,12 @@
 \newcommand{\hhTrainSecOneK}{10}
 \newcommand{\hhTrainSecTwentyK}{654}
 \newcommand{\hhWorstParam}{tau\_max}
+\newcommand{\sortCeiling}{0.917}
 \newcommand{\sortChannels}{32}
 \newcommand{\sortDuration}{60}
 \newcommand{\sortNRuns}{8}
+\newcommand{\sortNeverDetected}{1}
+\newcommand{\sortNeverDetectedIdx}{7}
 \newcommand{\sortNoiseA}{2.5}
 \newcommand{\sortNoiseB}{5.0}
 \newcommand{\sortNoiseC}{10.0}
@@ -182,4 +203,4 @@
 \newcommand{\sortTDCWellDetHighNoise}{50\%}
 \newcommand{\sortTDCWellDetLowNoise}{92\%}
 \newcommand{\sortUnits}{12}
-\newcommand{\testCount}{57}
+\newcommand{\testCount}{\textbf{??}}
