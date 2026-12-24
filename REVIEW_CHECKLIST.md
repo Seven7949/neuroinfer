@@ -300,3 +300,48 @@ cannot ship again. No other hardcoded absolute path remains in the repository.
   the attainable accuracy ceiling, so every new number in the manuscript is
   generated from the records rather than typed by hand, as the rest already were.
 - The manuscript compiles: 10 pages, no errors.
+
+
+---
+
+## P14 — `train_npe` cannot use a GPU · open
+
+`src/neuroinfer/` contains no device handling at all: no `cuda`, no
+`torch.device`, no `.to(device)`. `train_npe` constructs sbi's `NPE` without a
+`device` argument, and its `**train_kwargs` are forwarded to `inference.train()`
+rather than to the constructor, so a caller cannot override it either. Every
+run is therefore CPU-bound regardless of the hardware underneath.
+
+This was found while configuring a Kaggle session: the accelerator dialog warns
+that enabling a GPU *reduces* the available CPU count, which would have made
+the replication sweep strictly slower while consuming the weekly GPU quota for
+nothing. The accelerator was left off.
+
+**Fix:** add a `device` parameter to `train_npe`, pass it to `NPE(...)`, and
+default to `"cuda" if torch.cuda.is_available() else "cpu"`. Small change, and
+it is a prerequisite for both items below.
+
+## Where a GPU would actually change the work
+
+Two of the manuscript's own limitations are blocked on GPU access rather than
+on ideas, and both are now reachable on free hosted hardware:
+
+- **Kilosort4 as a third sorter.** The Limitations section records that the
+  comparison covers only sorters installing without external binaries, and that
+  Kilosort was "outside the environment available here". Kilosort4 is
+  pip-installable and needs about 8 GB of GPU RAM (12 GB recommended), which a
+  hosted T4 provides. It reaches the pipeline through the same SpikeInterface
+  interface the existing benchmark uses, so it drops into the synthetic
+  ground-truth harness as a third sorter. Note that the Kilosort authors do not
+  support the SpikeInterface route; if it misbehaves, run Kilosort4 directly.
+- **Learned summary embeddings.** The Limitations section argues that a learned
+  embedding is the more promising route than hand-repairing the resting-potential
+  statistic, after the ablation refuted that repair. sbi supports an
+  `embedding_net` on NPE, including time-series architectures (a causal CNN for
+  local structure, a transformer for global structure). Training one over raw
+  voltage traces instead of the seven hand-designed statistics is genuinely
+  GPU-bound, and it directly tests the question the paper leaves open: whether
+  the noise amplitude is unrecoverable because the traces lack the information,
+  or because the summary statistics discard it.
+
+Neither is scheduled. Both need P14 first.
