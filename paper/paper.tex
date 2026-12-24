@@ -31,17 +31,25 @@
 
 % Include a figure if it has been rendered, otherwise leave a visible marker so
 % the manuscript still builds while an experiment is still running.
+% The guard looks in both places the figures ship: paper/figures/, which is
+% always readable from the manuscript's own directory, and ../results/figures/,
+% the generated originals. Checking only the latter made the build depend on a
+% TeX installation that permits reads outside the working directory; where it
+% does not, all seven figures silently became placeholder boxes in an otherwise
+% clean build.
 \newcommand{\resultfigure}[1]{%
+  \IfFileExists{figures/#1}{\includegraphics[width=\columnwidth]{#1}}{%
   \IfFileExists{../results/figures/#1}{\includegraphics[width=\columnwidth]{#1}}{%
     \fbox{\parbox{0.92\columnwidth}{\centering\vspace{3em}%
-    \textbf{[pending: \texttt{\detokenize{#1}}]}\vspace{3em}}}}}
+    \textbf{[pending: \texttt{\detokenize{#1}}]}\vspace{3em}}}}}}
 
 % Multi-panel figures are drawn at full text width and span both columns, so a
 % panel label is printed at the size it was designed at rather than scaled down.
 \newcommand{\resultfigurewide}[1]{%
+  \IfFileExists{figures/#1}{\includegraphics[width=\textwidth]{#1}}{%
   \IfFileExists{../results/figures/#1}{\includegraphics[width=\textwidth]{#1}}{%
     \fbox{\parbox{0.96\textwidth}{\centering\vspace{3em}%
-    \textbf{[pending: \texttt{\detokenize{#1}}]}\vspace{3em}}}}}
+    \textbf{[pending: \texttt{\detokenize{#1}}]}\vspace{3em}}}}}}
 
 % Measured values, generated from the JSON records in results/ by
 % experiments/make_macros.py. No number in this paper is typed by hand.
