@@ -9,7 +9,7 @@ description = "Simulation-based inference for mechanistic neuron models and a re
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "BSD-3-Clause" }
-authors = [{ name = "Kshitij Parte" }]
+authors = [{ name = "Kshitij Parte", email = "scissorseven7949@gmail.com" }]
 keywords = ["computational-neuroscience", "simulation-based-inference", "spike-sorting", "hodgkin-huxley", "dandi"]
 classifiers = [
   "Development Status :: 4 - Beta",

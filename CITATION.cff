@@ -5,6 +5,9 @@ type: software
 authors:
   - family-names: Parte
     given-names: Kshitij
+    orcid: "https://orcid.org/0009-0003-5579-3706"
+    email: "scissorseven7949@gmail.com"
+    affiliation: "Department of Automation and Robotics, JSPM Rajarshi Shahu College of Engineering, Tathawade, Pune, India"
 repository-code: "https://github.com/Seven7949/neuroinfer"
 version: 0.1.0
 date-released: "2026-12-13"
