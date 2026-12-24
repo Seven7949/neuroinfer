@@ -108,7 +108,7 @@ two are not distinguishable. Two verdicts, one effect.
 
 **Fix:** apply one threshold to both, and let it fall where it falls.
 
-## P6 — The sorting benchmark contains a unit no sorter ever detects · partial
+## P6 — The sorting benchmark contains a unit no sorter ever detects · resolved
 
 In `results/exp3_sorting_benchmark.json`, `accuracy_per_unit` index 7 is `0`
 in **all eight runs** — both sorters, all four noise levels, including 2.5 µV
@@ -128,9 +128,39 @@ A ground-truth unit invisible to two independent sorters at the lowest noise
 level is more likely a generator artefact — a low-amplitude template, or one
 sited away from the probe — than a shared algorithmic failure.
 
-**Fix:** inspect unit 7's template amplitude and spike count; if it is not
-detectable by construction, either exclude it and say so, or report accuracy
-against the 11 detectable units and state the exclusion.
+**Resolved.** The check has been run (`notebooks/replication.ipynb`, section 5,
+on the published recording: `SyntheticConfig(noise_level=2.5, seed=20261213)`).
+Unit 7 fires normally — 611 spikes, in line with every other unit — but its
+template is **6.8 uV peak-to-peak**, against 35.6 uV for the next smallest unit
+and 437.9 uV for the largest:
+
+| unit | peak-to-peak (uV) | spikes |
+|---|---|---|
+| 0 | 204.6 | 585 |
+| 1 | 55.1 | 639 |
+| 2 | 194.3 | 579 |
+| 3 | 51.2 | 560 |
+| 4 | 99.9 | 599 |
+| 5 | 35.6 | 633 |
+| 6 | 111.2 | 603 |
+| **7** | **6.8** | **611** |
+| 8 | 437.9 | 627 |
+| 9 | 35.6 | 612 |
+| 10 | 47.7 | 596 |
+| 11 | 163.6 | 579 |
+
+At the lowest noise level tested that is an SNR of roughly 2.7, already below
+the pipeline's own SNR > 4 curation threshold, and roughly 1.4, 0.7 and 0.34 at
+5, 10 and 20 uV. The template is a property of the generated recording and does
+not vary with noise, which is exactly why the unit is missed in all eight runs
+rather than only the noisy ones.
+
+So the unit is undetectable by construction. The 0.917 ceiling is a property of
+the recording, not a shared failure of two sorters, and the manuscript's
+statement that "we have not established which" can now be replaced with this.
+
+**Still worth doing:** repeat across seeds to confirm the dud unit is a draw of
+this particular seed rather than a systematic property of the generator.
 
 ## P7 — Well-detected fraction carries no discriminating signal · done
 
@@ -261,7 +291,8 @@ cannot ship again. No other hardcoded absolute path remains in the repository.
 ## Record of this pass
 
 - Statistical corrections applied to the manuscript: P1, P2, P4, P5, P7, P10, P11.
-- Stated as limitations, pending the re-runs they need: P3, P6, P8, P9.
+- Stated as limitations, pending the re-runs they need: P3, P8, P9.
+- Resolved by running the check: P6 (unit 7 is undetectable by construction).
 - Code fix: P13.
 - Open: P12 (venue policy on AI use).
 - `experiments/make_macros.py` now computes the Benjamini-Hochberg counts,
