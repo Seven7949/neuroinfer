@@ -198,6 +198,30 @@ machine the experiments were run on, and not the author's laptop — using
 `verify_review.py --delay 0.05` for pacing. The numbers on screen are the
 script's own output against the records in this repository.
 
+## Replicating the open items
+
+Three items in the review are open because they need compute rather than
+argument: replicate seeds, an independently drawn test set per budget, and a
+check on whether ground-truth unit 7 has a detectable template at all.
+
+[`notebooks/replication.ipynb`](notebooks/replication.ipynb) runs all three. It
+installs this package from the repository, so nothing needs uploading
+alongside it, and it is resumable — each `(seed, budget)` condition writes its
+own JSON before the next starts, which matters on a session with a wall-clock
+limit. Open it in Colab directly from GitHub:
+
+```
+https://colab.research.google.com/github/Seven7949/neuroinfer/blob/main/notebooks/replication.ipynb
+```
+
+or upload it to Kaggle with the GPU accelerator on. Start with `QUICK = True`,
+which runs the 1,000-simulation budget on one seed in a few minutes and proves
+the pipeline end to end before committing to the full sweep.
+
+Do not run it on a laptop. The published 20,000-simulation condition needed
+654 s of training on two cores and its calibration stage exceeded a two-hour
+wall clock; three seeds of it is a different proposition again.
+
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the development setup, what is in
