@@ -218,6 +218,14 @@ or upload it to Kaggle with the GPU accelerator on. Start with `QUICK = True`,
 which runs the 1,000-simulation budget on one seed in a few minutes and proves
 the pipeline end to end before committing to the full sweep.
 
+The full sweep will not finish in one session. Each `(seed, budget)` condition
+is written to disk as it completes and read back on the next pass, so re-running
+the notebook resumes rather than repeats — but only if the results outlive the
+session. On Colab that needs the Drive mount in section 2, which is on by
+default (`USE_DRIVE = True`); `/content` is wiped when a runtime recycles. Keep
+re-running after each disconnect until the final cell reports every condition
+complete.
+
 Do not run it on a laptop. The published 20,000-simulation condition needed
 654 s of training on two cores and its calibration stage exceeded a two-hour
 wall clock; three seeds of it is a different proposition again.
