@@ -942,6 +942,22 @@ figure, including ours, does not characterise a run. Users planning a sweep
 should budget for calibration rather than fitting, and the number of held-out
 cases is the parameter to turn down first.
 
+\textbf{What leakage costs at scale.} A replication run on external cloud
+compute, with an independently drawn held-out set, has since put a sharper
+number on this. At the \hhBudgetHi{} budget the posterior sampler reported an
+acceptance rate of \SI{0.118}{\percent} during calibration---roughly eight
+hundred proposals discarded for every sample retained---and the run was
+terminated by a twelve-hour wall-clock limit before that condition finished.
+The two lower budgets had completed in under two hours between them. Leakage,
+not network size or training cost, is what bounds a calibration sweep at this
+scale, and it worsens sharply with simulation budget: a condition that
+calibrates in minutes at \hhBudgetLo{} did not finish in twelve hours at
+\hhBudgetHi{}. The remedy is a different posterior sampler---\texttt{sbi}
+offers MCMC, and direct sampling without rejection---rather than more cores.
+We flag that such a switch changes the object simulation-based calibration is
+testing, so any replication that makes it must report the sampler alongside
+the coverage it measures.
+
 \textbf{Compute, and what it cost this paper.} Every experiment here ran on two
 cores with \SI{7}{\giga\byte} of memory, no GPU and a two-hour wall-clock
 limit per stage. That constraint is visible in the design, and we would rather
@@ -960,6 +976,17 @@ each requiring its own posterior sample---the stage that already exceeded our
 wall clock. The sorting sweep is bounded the same way: one recording per sorter
 and noise level rather than repeated draws, and only the sorters that install
 without external binaries.
+
+The replication those limitations call for is under way, on free cloud compute
+rather than on the hardware described above, which could not carry it. One seed
+has so far completed two of the three budget conditions against an
+independently drawn held-out set before the twelve-hour limit ended the run. We
+report no figures from it here: a single incomplete seed settles nothing, and
+quoting one would be the directional reading of an under-powered result that
+this section argues against. It is recorded because the obstacle it hit is the
+one named above---calibration, and leakage within it---so the study meant to
+check this work is bounded at the same stage, for the same reason, as the work
+itself.
 
 What compute does not excuse, and we want to be exact about this, is any of the
 statistical reporting. The multiple-comparison correction, the binomial

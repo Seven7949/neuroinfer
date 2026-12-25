@@ -345,3 +345,37 @@ on ideas, and both are now reachable on free hosted hardware:
   or because the summary statistics discard it.
 
 Neither is scheduled. Both need P14 first.
+
+## Replication run — status (2026-12-25)
+
+External run on Kaggle (free tier, CPU only, 12 h wall clock), independently
+drawn held-out set, n_test = 200. Seed 20261213:
+
+| budget | err | cov90 | wall clock |
+|---|---|---|---|
+| 1,000 | 0.175 | 0.885 | 96 s |
+| 5,000 | 0.136 | 0.879 | 5,640 s |
+| 20,000 | — | — | killed at the 12 h limit |
+
+Published single-seed figures for comparison: err 0.179 / 0.132 / 0.119,
+cov90 0.869 / 0.870 / 0.869.
+
+These numbers are NOT in the paper and should not go in until the seeds
+complete and the result files are committed to `results/`. At n = 200 the
+Wilson interval on 0.885 is about [0.834, 0.922], which contains 0.869 — one
+seed distinguishes nothing, and quoting it would be the under-powered
+directional reading that P4 exists to prevent.
+
+The 20,000 condition was killed during calibration with a reported acceptance
+rate of 0.118% (sbi rejection sampling against the prior box). That finding
+IS in the paper, under "What leakage costs at scale" — it is a property of the
+method, confirmed from the run log, and does not depend on the unfinished
+numbers.
+
+**P3 (shared test set across budgets)** — partially addressed: the replication
+uses an independent held-out set, but is incomplete.
+
+**P15 (new): posterior sampler is the compute bottleneck, not hardware.**
+`train_npe` / `build_posterior` offer no way to select MCMC or unrestricted
+direct sampling. At 0.118% acceptance the 20,000 condition is unreachable at
+any core count. Blocks completing the budget sweep. Open.
