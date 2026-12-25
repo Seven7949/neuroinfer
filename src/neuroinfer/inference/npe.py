@@ -179,6 +179,8 @@ def train_npe(
     show_progress: bool = False,
     seed: int | None = None,
     tracker=None,
+    sample_with: str = "direct",
+    posterior_kwargs: dict | None = None,
     **train_kwargs,
 ):
     """Train a neural posterior estimator and return the amortised posterior.
@@ -190,6 +192,42 @@ def train_npe(
         default because it handles the multi-modal, boundary-constrained
         posteriors typical of conductance-based models better than a masked
         autoregressive flow.
+    sample_with
+        How the returned posterior draws samples. ``"direct"`` (the default,
+        and what every published result in this repository used) draws from
+        the flow and rejects anything outside the prior box. That rejection is
+        the cost centre of calibration, and it degrades badly with simulation
+        budget: in one replication run the 20,000-simulation condition reported
+        0.118% acceptance -- roughly 800 proposals discarded per sample kept --
+        and did not finish inside a twelve-hour limit.
+
+        Pass ``"mcmc"`` when that happens. It samples the same trained flow by
+        MCMC instead, so cost no longer depends on how much mass the flow puts
+        outside the prior. Note that this changes the object being sampled, not
+        merely its speed: a posterior sampled by MCMC is not guaranteed to
+        match one sampled by rejection, so simulation-based calibration run
+        under one does not transfer to the other. Report which was used.
+    posterior_kwargs
+        Extra keyword arguments for ``sbi``'s ``build_posterior``. To tune the
+        MCMC sampler, pass a parameter object rather than the loose
+        ``mcmc_method``/``mcmc_parameters`` keywords, which ``sbi`` deprecated
+        in 0.29::
+
+            from sbi.inference.posteriors.posterior_parameters import (
+                MCMCPosteriorParameters,
+            )
+
+            train_npe(
+                ...,
+                sample_with="mcmc",
+                posterior_kwargs={
+                    "posterior_parameters": MCMCPosteriorParameters(
+                        method="slice_np_vectorized", num_chains=4
+                    )
+                },
+            )
+
+        Left empty by default.
 
     Returns
     -------
@@ -209,7 +247,9 @@ def train_npe(
         show_train_summary=show_progress,
         **train_kwargs,
     )
-    posterior = inference.build_posterior(estimator)
+    posterior = inference.build_posterior(
+        estimator, sample_with=sample_with, **(posterior_kwargs or {})
+    )
     return posterior, inference.summary
 
 

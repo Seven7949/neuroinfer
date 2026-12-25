@@ -99,6 +99,24 @@ class TestTrainNpe:
         _, _, summary, _, _ = trained
         assert "best_validation_loss" in summary
 
+    def test_default_sampler_is_direct(self, trained):
+        """The published results used direct sampling; that must stay the default."""
+        _, posterior, _, _, _ = trained
+        assert type(posterior).__name__ == "DirectPosterior"
+
+    def test_mcmc_sampler_is_selectable_and_matches_the_diagnostics_call(self, trained):
+        """``sample_with="mcmc"`` escapes rejection sampling when leakage makes it
+        unaffordable, and the result must accept the same ``.sample`` call the
+        diagnostics module makes, or nothing downstream can use it."""
+        prior, _, _, theta, x = trained
+        posterior, _ = train_npe(
+            prior, theta, x, seed=0, max_num_epochs=5, sample_with="mcmc"
+        )
+        assert type(posterior).__name__ == "MCMCPosterior"
+        samples = posterior.sample((16,), x=x[0], show_progress_bars=False)
+        assert samples.shape == (16, len(PARAM_NAMES))
+        assert torch.isfinite(samples).all()
+
     def test_posterior_round_trips_through_disk(self, trained, tmp_path):
         _, posterior, _, _, x = trained
         path = save_posterior(posterior, tmp_path / "p.pkl")

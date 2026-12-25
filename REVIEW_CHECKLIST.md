@@ -375,7 +375,24 @@ numbers.
 **P3 (shared test set across budgets)** — partially addressed: the replication
 uses an independent held-out set, but is incomplete.
 
-**P15 (new): posterior sampler is the compute bottleneck, not hardware.**
-`train_npe` / `build_posterior` offer no way to select MCMC or unrestricted
-direct sampling. At 0.118% acceptance the 20,000 condition is unreachable at
-any core count. Blocks completing the budget sweep. Open.
+**P15: posterior sampler is the compute bottleneck, not hardware. DONE.**
+At 0.118% acceptance the 20,000 condition was unreachable at any core count,
+and `train_npe` gave no way to change sampler. It now takes `sample_with`
+(default `"direct"`, exactly the published behaviour) and `posterior_kwargs`.
+Passing `sample_with="mcmc"` returns an `MCMCPosterior` that samples the same
+trained flow without rejecting against the prior box, so cost stops depending
+on how much mass the flow puts outside it.
+
+Done at build time, not sample time, deliberately: `MCMCPosterior.sample`
+takes the same `(sample_shape, x, show_progress_bars)` call that every site in
+`diagnostics.py` already makes, so no diagnostic code changed. Threading
+`reject_outside_prior=False` through instead would have touched six call sites
+and broken on any non-direct posterior.
+
+Verified: default still returns `DirectPosterior` and is bit-reproducible
+under a fixed seed, so every published number stands. Two tests added. Full
+suite 59 passed.
+
+Caveat recorded in the paper and the docstring: MCMC samples a different
+object than rejection does, so SBC run under one does not transfer to the
+other. Any run that switches must say so.
