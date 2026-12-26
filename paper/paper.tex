@@ -96,7 +96,10 @@ uninformative posterior scores $0.25$) while empirical coverage of the 90\%
 credible interval stays at \hhCovNinetyTwentyK{} throughout. The gap between
 that figure and its nominal level is not resolvable at our test-set size
 ($p=\hhCovNinetyTwentyKP{}$), but its flatness is the finding: accuracy improves
-by a third while calibration does not move at all. Per-parameter
+by a third while calibration does not move at all. An independent three-seed
+replication at the two lower budgets, each seed drawing its own held-out set,
+reproduces both halves of that result (accuracy $p=0.037$; coverage
+$p=0.91$). Per-parameter
 shrinkage separates parameters the observation determines from two that no
 budget we tried recovers, and for one of those it led us to a hypothesis about
 our own summary statistics that a controlled ablation then refuted---a negative
@@ -195,8 +198,15 @@ tests whether the rank of the ground-truth parameter within its posterior sample
 is uniform, as it must be if inference is correct; expected-coverage tests
 \cite{lemos2023} ask whether a nominal credible level contains the truth at that
 rate. Hermans et al.~\cite{hermans2022} applied these tests across
-benchmark problems and found systematic overconfidence. The tools exist; what is
-missing is their routine application.
+benchmark problems and found systematic overconfidence. Delaunoy et
+al.~\cite{delaunoy2022} tied that overconfidence to the simulation budget,
+reporting expected coverage that improves as the budget grows, and the
+benchmark of Lueckmann et al.~\cite{lueckmann2021} is the standard reference
+for how inference quality varies with budget; a recent practical guide
+\cite{deistler2025guide} collects the resulting advice. Those studies work at
+budgets of millions of simulations. The tools exist; what is missing is their
+routine application, and an account of how they behave at the budgets a
+single workstation can actually reach.
 
 \subsection{Spike sorting}
 
@@ -942,21 +952,31 @@ figure, including ours, does not characterise a run. Users planning a sweep
 should budget for calibration rather than fitting, and the number of held-out
 cases is the parameter to turn down first.
 
-\textbf{What leakage costs at scale.} A replication run on external cloud
-compute, with an independently drawn held-out set, has since put a sharper
-number on this. At the \hhBudgetHi{} budget the posterior sampler reported an
+\textbf{What leakage costs, measured.} This failure mode is documented
+rather than novel: \texttt{sbi} warns when fewer than 1\% of proposals land
+inside the prior support, and the standing advice is to change the posterior
+sampler---to MCMC targeting the NPE potential, or to direct sampling without
+rejection---rather than to wait for more cores
+\cite{deistler2025guide}. What we add is the magnitude, which is easy to
+underestimate. Replicating the budget sweep on external cloud compute with
+independently drawn held-out sets, the \hhBudgetHi{} condition reported an
 acceptance rate of \SI{0.118}{\percent} during calibration---roughly eight
-hundred proposals discarded for every sample retained---and the run was
-terminated by a twelve-hour wall-clock limit before that condition finished.
-The two lower budgets had completed in under two hours between them. Leakage,
-not network size or training cost, is what bounds a calibration sweep at this
-scale, and it worsens sharply with simulation budget: a condition that
-calibrates in minutes at \hhBudgetLo{} did not finish in twelve hours at
-\hhBudgetHi{}. The remedy is a different posterior sampler---\texttt{sbi}
-offers MCMC, and direct sampling without rejection---rather than more cores.
-We flag that such a switch changes the object simulation-based calibration is
-testing, so any replication that makes it must report the sampler alongside
-the coverage it measures.
+hundred proposals discarded for every sample retained---and was terminated by a
+twelve-hour wall-clock limit before it finished. That condition remains
+unmeasured here.
+
+Across three seeds, sampling cost did not track the simulation budget. The
+identical 5{,}000-simulation condition took \SI{5640}{\second},
+\SI{520}{\second} and \SI{261}{\second} on the three seeds---a 21.6-fold spread
+for the same code at the same budget---and on one seed the \hhBudgetLo{}
+condition took longer (\SI{859}{\second}) than the 5{,}000 one
+(\SI{520}{\second}). What varies is how much posterior mass the trained flow
+places outside the prior box, and that differs by seed and by observation. A
+practitioner therefore cannot budget a calibration sweep from the simulation
+count in advance; we could not have predicted our own runtimes. Changing
+sampler is the remedy, but it changes the object simulation-based calibration
+is testing, so any run that changes it must report which sampler produced the
+coverage it quotes.
 
 \textbf{Compute, and what it cost this paper.} Every experiment here ran on two
 cores with \SI{7}{\giga\byte} of memory, no GPU and a two-hour wall-clock
@@ -977,16 +997,27 @@ wall clock. The sorting sweep is bounded the same way: one recording per sorter
 and noise level rather than repeated draws, and only the sorters that install
 without external binaries.
 
-The replication those limitations call for is under way, on free cloud compute
-rather than on the hardware described above, which could not carry it. One seed
-has so far completed two of the three budget conditions against an
-independently drawn held-out set before the twelve-hour limit ended the run. We
-report no figures from it here: a single incomplete seed settles nothing, and
-quoting one would be the directional reading of an under-powered result that
-this section argues against. It is recorded because the obstacle it hit is the
-one named above---calibration, and leakage within it---so the study meant to
-check this work is bounded at the same stage, for the same reason, as the work
-itself.
+The replication those limitations call for is now complete for the two lower
+budgets, run on free cloud compute rather than on the hardware above, which
+could not carry it. Three seeds, each drawing its own held-out set of
+\hhNTest{} cases, give a median normalised error of $0.168 \pm 0.006$ at
+\hhBudgetLo{} and $0.139 \pm 0.005$ at 5{,}000 simulations (mean $\pm$ s.d.
+across seeds), with 90\% coverage of $0.887 \pm 0.003$ and $0.888 \pm 0.012$.
+Paired across seeds, so that each seed is its own control, the accuracy gain is
+supported ($t(2)=5.02$, $p=0.037$) and the change in coverage is not
+($t(2)=-0.13$, $p=0.91$). The flatness reported above therefore survives
+replication against independent test sets, which is the check it most needed.
+
+Two things these seeds do \emph{not} settle, which we state plainly because the
+direction is tempting. All six independent runs sit above the
+\hhCovNinetyTwentyK{} measured on our shared test set; but the seed-level mean
+of $0.8877 \pm 0.0078$ carries a 95\% confidence interval of $[0.868, 0.907]$,
+which contains both that figure ($p=0.053$) and the nominal $0.90$
+($p=0.110$). Three seeds narrow the question without answering it, and nothing
+here licenses the claim that the shared test set biased the original figure.
+The \hhBudgetHi{} condition is absent from the replication altogether, for the
+sampling reason given above, so the budget range independently checked is
+narrower than the one this paper reports.
 
 What compute does not excuse, and we want to be exact about this, is any of the
 statistical reporting. The multiple-comparison correction, the binomial
