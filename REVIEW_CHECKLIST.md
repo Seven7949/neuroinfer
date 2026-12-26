@@ -346,34 +346,69 @@ on ideas, and both are now reachable on free hosted hardware:
 
 Neither is scheduled. Both need P14 first.
 
-## Replication run — status (2026-12-25)
+## Replication run — COMPLETE (2026-12-26)
 
-External run on Kaggle (free tier, CPU only, 12 h wall clock), independently
-drawn held-out set, n_test = 200. Seed 20261213:
+Three seeds on Kaggle (free tier, CPU only, no accelerator), each with its own
+independently drawn held-out set, n_test = 200, n_post = 1,000.
 
-| budget | err | cov90 | wall clock |
-|---|---|---|---|
-| 1,000 | 0.175 | 0.885 | 96 s |
-| 5,000 | 0.136 | 0.879 | 5,640 s |
-| 20,000 | — | — | killed at the 12 h limit |
+| seed | budget | err | cov90 | wall clock |
+|---|---|---|---|---|
+| 20261213 | 1,000 | 0.175 | 0.885 | 96 s |
+| 20261213 | 5,000 | 0.136 | 0.879 | 5,640 s |
+| 20261213 | 20,000 | — | — | killed at the 12 h limit |
+| 20261214 | 1,000 | 0.165 | 0.891 | 859 s |
+| 20261214 | 5,000 | 0.136 | 0.902 | 520 s |
+| 20261215 | 1,000 | 0.164 | 0.886 | 89 s |
+| 20261215 | 5,000 | 0.145 | 0.883 | 261 s |
 
-Published single-seed figures for comparison: err 0.179 / 0.132 / 0.119,
-cov90 0.869 / 0.870 / 0.869.
+Aggregated across seeds (mean +- sd, 95% CI of the mean, t with 2 df):
 
-These numbers are NOT in the paper and should not go in until the seeds
-complete and the result files are committed to `results/`. At n = 200 the
-Wilson interval on 0.885 is about [0.834, 0.922], which contains 0.869 — one
-seed distinguishes nothing, and quoting it would be the under-powered
-directional reading that P4 exists to prevent.
+| budget | err | cov90 |
+|---|---|---|
+| 1,000 | 0.168 +- 0.006, CI [0.153, 0.183] | 0.887 +- 0.003, CI [0.879, 0.895] |
+| 5,000 | 0.139 +- 0.005, CI [0.126, 0.152] | 0.888 +- 0.012, CI [0.857, 0.919] |
 
-The 20,000 condition was killed during calibration with a reported acceptance
-rate of 0.118% (sbi rejection sampling against the prior box). That finding
-IS in the paper, under "What leakage costs at scale" — it is a property of the
-method, confirmed from the run log, and does not depend on the unfinished
-numbers.
+Published single-seed figures: err 0.179 / 0.132 / 0.119, cov90 0.869 at all
+three budgets.
 
-**P3 (shared test set across budgets)** — partially addressed: the replication
-uses an independent held-out set, but is incomplete.
+### What three seeds support, and what they do not
+
+Paired across seeds, so each seed is its own control:
+
+- **Accuracy improves with budget.** 1,000 to 5,000 lowers normalised error by
+  0.029 on average; t(2) = +5.02, p = 0.037. Supported.
+- **Coverage does not move with budget.** Mean paired change -0.0007;
+  t(2) = -0.13, p = 0.908. This is the paper's flatness claim, now with
+  replicate variance behind it, and it is the strongest result of the three
+  seeds.
+- **Coverage vs nominal 0.90: not established.** Seed-level mean 0.8877
+  +- 0.0078, t(2) = -2.76, p = 0.110. The 95% CI of the mean is
+  [0.868, 0.907], which contains 0.90.
+- **Coverage vs the published 0.869: not established either.** t(2) = +4.17,
+  p = 0.053, and that same CI contains 0.869 at its lower edge.
+
+So three seeds narrow the question without settling it. Every one of the six
+independent-test-set runs sits above 0.869, which is suggestive, but the
+interval still covers both the published value and nominal. Do NOT write that
+the replication contradicts the published coverage, or that it confirms
+miscalibration. Neither follows. What does follow is that accuracy improves
+while coverage stays flat, which is what the paper already says.
+
+### Runtime does not track simulation budget
+
+The 5,000-simulation condition took 5,640 s, 520 s and 261 s on the three
+seeds: a 21.6x spread for identical code and identical budget. Within seeds
+the direction is not even consistent, with seed 20261214 spending 859 s on
+1,000 simulations and 520 s on 5,000.
+
+Cost is set by rejection-sampling leakage, which varies by seed and by
+observation, not by how many simulations were used. This is a sharper version
+of what the paper already reports from a single run, and it means a
+calibration sweep cannot be budgeted in advance. Worth stating in the paper
+with these three numbers.
+
+**P3 (shared test set across budgets) — addressed.** Each seed now draws its
+own held-out set; the three coverage figures above are independent estimates.
 
 **P15: posterior sampler is the compute bottleneck, not hardware. DONE.**
 At 0.118% acceptance the 20,000 condition was unreachable at any core count,
